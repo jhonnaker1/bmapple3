@@ -3,7 +3,7 @@
 //
 // See modeset.h.
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
+// This file is part of BMTI994A, a bare metal TI-99/4A emulator for
 // the Raspberry Pi. See LICENSE for licensing details.
 //
 
@@ -107,7 +107,7 @@ bool ModeSetter::Current(Timing *timing) {
   const Timing *known = FindMode(h_active, h_total, v_active, v_total);
   if (known == 0) {
     CLogger::Get()->Write(FromModeSet, LogNotice,
-                          "Video mode %ux%u (totals %ux%u) isn't one BMAtariST switches",
+                          "Video mode %ux%u (totals %ux%u) isn't one BMTI994A switches",
                           h_active, v_active, h_total, v_total);
     return false;
   }

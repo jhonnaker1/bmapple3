@@ -5,12 +5,12 @@
 // headers, shader_*.h for V3D 4.2 or shader71_*.h for V3D 7.1, each
 // included once, in shaders.cpp.
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
+// This file is part of BMTI994A, a bare metal TI-99/4A emulator for
 // the Raspberry Pi. See LICENSE for licensing details.
 //
 
-#ifndef BMATARIST_V3D_SHADERS_H_
-#define BMATARIST_V3D_SHADERS_H_
+#ifndef BMTI994A_V3D_SHADERS_H_
+#define BMTI994A_V3D_SHADERS_H_
 
 #include "shader.h"
 

@@ -55,9 +55,7 @@ REQUIRED_FILES=(
     "LICENSE.txt"
     "README.txt"
     "licenses/README.txt"
-    "licenses/hatari.txt"
-    "licenses/emutos.txt"
-    "licenses/zlib.txt"
+    "licenses/ti99sim.txt"
     "licenses/Apache-2.0.txt"
     "licenses/crt-pi.txt"
     "licenses/GPL-2.0.txt"
@@ -92,12 +90,10 @@ REQUIRED_FILES=(
     "firmware/LICENCE.synaptics"
 
     # User folders: the READMEs keep them in zip files
+    "roms/README.txt"
+    "cartridges/README.txt"
     "disks/README.txt"
-    "hd/README.txt"
-    "tos/TOS.txt"
-
-    # EmuTOS (make_emutos.sh)
-    "tos/etos1024k.img"
+    "snapshots/README.txt"
 )
 
 RELEASE=0
@@ -162,7 +158,7 @@ done
 
 # The kernels must be this version (and for a release, built from committed
 # files).
-version="BMAtariST $("$SRC_DIR/tools/version.sh" --semver) ($("$SRC_DIR/tools/version.sh" --git),"
+version="BMTI994A $("$SRC_DIR/tools/version.sh" --semver) ($("$SRC_DIR/tools/version.sh" --git),"
 kernels_found=0
 for kernel in "${KERNELS[@]}"
 do
@@ -182,7 +178,7 @@ do
         echo "$kernel is not \"$version ...\": rebuild it"
         problems=1
     fi
-    if [ "$RELEASE" -eq 1 ] && grep -qaE "BMAtariST [^ ]+ \([0-9a-f]+-dirty," "$path"
+    if [ "$RELEASE" -eq 1 ] && grep -qaE "BMTI994A [^ ]+ \([0-9a-f]+-dirty," "$path"
     then
         echo "$kernel was built with uncommitted changes (-dirty)"
         problems=1

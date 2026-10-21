@@ -1,39 +1,29 @@
 /*
- * audio.c - Hatari's sound output for BMAtariST.
+ * audio.c - the TI's sound output for BMTI994A.
  *
- * Replaces Hatari's src/sdl/audio.c (SDL's audio callback) with the kernel's
- * sound output (host.h), as src/retro/audio.c does for libretro: Hatari's
- * sound.c mixes the YM2149, the STE's DMA sound and the Falcon's into
- * AudioMixBuffer (16-bit stereo) as the emulation goes, and calls
- * Audio_Unlock() after each batch; the batch is written out from there.
+ * machine.cpp makes the TI's sound (the TMS9919 sound chip and the
+ * Speech Synthesizer) as the emulation goes, at the output's rate; after
+ * each frame it is played here (bmti994a_sound_frame()), the same on both
+ * channels.
  *
  * The emulation runs at the display's pace or a timer's, never quite the
- * sound output's (an ST's 50.05 Hz locked to a 50 Hz display is 0.1% fast),
- * so the output is kept about half full: the sound is squeezed or
- * stretched a little, the more the further the buffer is from half full,
- * up to 2% (as BMCoco and BMApple2 do). Dropping a whole sample, or what
- * doesn't fit, clicks.
+ * sound output's (an American TI's 59.94 Hz locked to a 60 Hz display is
+ * 0.1% fast), so the output is kept about half full: the sound is
+ * squeezed or stretched a little, the more the further the buffer is from
+ * half full, up to 2% (as BMCoco, BMApple2 and BMAtariST do). Dropping a
+ * whole sample, or what doesn't fit, clicks.
  *
- * This file is part of BMAtariST, a bare metal Atari ST emulator for the
+ * This file is part of BMTI994A, a bare metal TI-99/4A emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
-const char Audio_fileid[] = "BMAtariST audio.c";
-
-#include "main.h"
-#include "audio.h"
-#include "configuration.h"
-#include "sound.h"
+#include <stdio.h>
+#include <string.h>
 
 #include "../host.h"
-#include "bmatarist.h"
+#include "bmti994a.h"
+#include "ti_machine.h"
 
-bool bSoundWorking = false;
-int SoundBufferSize = 1024 / 4;      /* in samples: Hatari's lead (sound.c) */
-int SdlAudioBufferSize = 0;
-int pulse_swallowing_count = 0;
-
-static bool playing;
 static unsigned out_rate;            /* 0: no sound */
 static unsigned out_latency;         /* frames */
 static int16_t silence[2048 * 2];
@@ -41,7 +31,7 @@ static int volume = -1;              /* 0-100, -1 until read */
 
 /* ---- Volume ---------------------------------------------------------------- */
 
-int bmatarist_volume(void)
+int bmti994a_volume(void)
 {
 	if (volume < 0) {
 		volume = host_option_int("volume", 100);
@@ -53,20 +43,20 @@ int bmatarist_volume(void)
 	return volume;
 }
 
-void bmatarist_set_volume(int v)
+void bmti994a_set_volume(int v)
 {
 	char text[8];
 	volume = v < 0 ? 0 : v > 100 ? 100 : v;
 	snprintf(text, sizeof text, "%d", volume);
 	if (!host_option_set("volume", text) || !host_options_save())
-		printf("BMAtariST: cannot save volume= in bmatarist.cfg\n");
+		printf("BMTI994A: cannot save volume= in bmti994a.cfg\n");
 }
 
 /* N stereo frames to the output, at the volume. */
 static void write_frames(const int16_t *samples, unsigned n)
 {
 	static int16_t scaled[1024 * 2];
-	int v = bmatarist_volume();
+	int v = bmti994a_volume();
 	if (v >= 100) {
 		host_sound_write(samples, n);
 		return;
@@ -85,7 +75,7 @@ static void write_frames(const int16_t *samples, unsigned n)
 
 #define AO_RATE 48000
 
-unsigned bmatarist_sound_open(void)
+unsigned bmti994a_sound_open(void)
 {
 	unsigned ms = (unsigned) host_option_int("audio_buffer_ms", 60);
 	if (ms < 20)
@@ -93,16 +83,21 @@ unsigned bmatarist_sound_open(void)
 	if (ms > 500)
 		ms = 500;
 	/* The output may run at another rate (the VideoCore's 44.1 kHz on the
-	   Pi Zero to 3): Hatari then makes its sound at that rate. The
+	   Pi Zero to 3): the TI's sound is then made at that rate. The
 	   latency is asked for in 44.1 kHz frames (host.h). */
 	out_rate = host_sound_open(AO_RATE, 2, 44100 * ms / 1000);
 	out_latency = (out_rate ? out_rate : AO_RATE) * ms / 1000;
 	if (out_rate == 0)
-		printf("BMAtariST: no sound\n");
+		printf("BMTI994A: no sound\n");
 	return out_rate;
 }
 
-void bmatarist_feed_silence(void)
+unsigned bmti994a_sound_rate(void)
+{
+	return out_rate;
+}
+
+void bmti994a_feed_silence(void)
 {
 	unsigned frames;
 	if (out_rate == 0)
@@ -180,67 +175,19 @@ static void play_chunk(const int16_t *samples, unsigned n)
 		write_frames(samples, n);
 }
 
-/* N stereo frames to the output. */
-static void play(const int16_t *samples, unsigned n)
+/* The frame's sound: mono from the TI, in stereo to the output. */
+void bmti994a_sound_frame(void)
 {
-	while (n > 0) {
-		unsigned m = n > PLAY_CHUNK ? PLAY_CHUNK : n;
-		play_chunk(samples, m);
-		samples += m * 2;
-		n -= m;
-	}
-}
-
-/* ---- Hatari's audio functions ---------------------------------------------- */
-
-/* Hatari makes its sound at the output's rate: the platform layer passes
-   it with --sound, and out_rate is already known by then (it opens the
-   output first). */
-void Audio_Init(void)
-{
-	if (!ConfigureParams.Sound.bEnableSound) {
-		bSoundWorking = false;
+	static int16_t mono[PLAY_CHUNK], stereo[PLAY_CHUNK * 2];
+	unsigned n, i;
+	if (out_rate == 0) {
+		while (ti_sound_read(mono, PLAY_CHUNK) > 0)
+			;
 		return;
 	}
-	bSoundWorking = true;
-	Audio_EnableAudio(ConfigureParams.Sound.bEnableSound);
-}
-
-void Audio_UnInit(void)
-{
-	Audio_EnableAudio(false);
-	bSoundWorking = false;
-}
-
-void Audio_Lock(void)
-{
-}
-
-/* Some samples have just been made (sound.c): out with them. */
-void Audio_Unlock(void)
-{
-	int n = nGeneratedSamples;
-	int pos = AudioMixBuffer_pos_read;
-	if (playing && out_rate != 0) {
-		while (n > 0) {
-			int m = n;
-			if (pos + m > AUDIOMIXBUFFER_SIZE)
-				m = AUDIOMIXBUFFER_SIZE - pos;
-			play(&AudioMixBuffer[pos][0], (unsigned) m);
-			pos = (pos + m) & AUDIOMIXBUFFER_SIZE_MASK;
-			n -= m;
-		}
+	while ((n = ti_sound_read(mono, PLAY_CHUNK)) > 0) {
+		for (i = 0; i < n; i++)
+			stereo[i * 2] = stereo[i * 2 + 1] = mono[i];
+		play_chunk(stereo, n);
 	}
-	AudioMixBuffer_pos_read = (AudioMixBuffer_pos_read + nGeneratedSamples)
-	                          & AUDIOMIXBUFFER_SIZE_MASK;
-	nGeneratedSamples = 0;
-}
-
-void Audio_FreeSoundBuffer(void)
-{
-}
-
-void Audio_EnableAudio(bool bEnable)
-{
-	playing = bEnable && bSoundWorking;
 }

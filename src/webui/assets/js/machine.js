@@ -1,4 +1,4 @@
-// The machine BMAtariST is running and what the web UI can do on it, from the
+// The machine BMTI994A is running and what the web UI can do on it, from the
 // "machine" and "caps" of /api/status (webui_machine.cpp on the device).
 
 import * as api from "./api.js";
@@ -25,16 +25,16 @@ export async function loadMachine() {
   }
 }
 
-// Machine name, e.g. "Atari STE".
+// Machine name, e.g. "TI-99/4A (NTSC)".
 export const machineName = () => current.name;
 
-// The part before any comma (the whole name, for the ST).
+// The part before any comma (the whole name, for the TI).
 export const machineShortName = () => current.name.split(",")[0] || "machine";
 
 // Name for display.
 export const machineDisplayName = () => current.name || "machine";
 
-// The emulator's settings file, "/hatari.cfg".
+// The emulator's settings file, "/bmti994a.cfg".
 export const mainSettingsFile = () => current.settings;
 
 // Whether Autostart accepts files with this extension.

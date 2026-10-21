@@ -1,301 +1,177 @@
 /*
- * screen.c - Hatari's screen functions for BMAtariST.
+ * screen.c - the TI's picture on the display, for BMTI994A.
  *
- * Replaces Hatari's src/sdl/screen.c (and src/retro/screen.c, which this
- * follows): Hatari draws each frame into a 32-bit 0xRRGGBB picture here
- * (Screen_SetVideoSize() gives its size: 832x552 for an ST in low or medium
- * resolution with its borders, 640x400 in high resolution, the TT's and
- * Falcon's modes scaled up to fit), and the platform layer copies it to the
- * display's RGB565 frame buffer once a frame (bmatarist_screen_copy()),
- * when it has changed.
+ * The TMS9918A's picture (vdp_render.cpp) is 256x192 pixels in 16
+ * colours. On a TV it has a border round it in the backdrop colour: here
+ * 14 pixels each side and 24 lines above and below, 284x240 in all, which
+ * filled a 4:3 TV much as the TI's did. It is drawn doubled, 568x480, into
+ * the display's RGB565 frame buffer (so the menu's notifications and the
+ * disk light fit on it), once a frame, when it has changed.
  *
- * Hatari's statusbar is not used (its height is 0): the disk activity is
- * drawn by BMAtariST (statusbar.c), and the menu is BMAtariST's.
+ * The colours: the TMS9918A makes its colours as a TV signal, not RGB, so
+ * every emulator has its own idea of them. The choices are ti99sim's three
+ * (its own, the one it has from measurements of the chip, and pure ones)
+ * and black and white (from ti99sim's --bw).
  *
- * This file is part of BMAtariST, a bare metal Atari ST emulator for the
+ * This file is part of BMTI994A, a bare metal TI-99/4A emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
-#include "main.h"
-#include "configuration.h"
-#include "conv_gen.h"
-#include "conv_st.h"
-#include "screen.h"
-#include "statusbar.h"
-#include "vdi.h"
-#include "video.h"
+#include <stdio.h>
+#include <string.h>
 
 #include "../host.h"
-#include "bmatarist.h"
+#include "bmti994a.h"
+#include "ti_machine.h"
 
-bool bGrabMouse = false;
-bool bInFullScreen = true;    /* the display is the ST's */
+#define BORDER_X 14
+#define BORDER_Y 24
+#define PICTURE_W (VDP_W + 2 * BORDER_X)
+#define PICTURE_H (VDP_H + 2 * BORDER_Y)
+#define SCALE 2
 
-static uint32_t *picture;          /* what Hatari draws */
-static int picture_w, picture_h;
-static int picture_changed;
-static int bottom_dirty;
+/* ti99sim's colour tables (src/sdl/main.cpp), colours 0-15: 0 is
+   transparent, shown here as black. */
+static const uint8_t palettes[3][16][3] = {
+	{
+		{0x00, 0x00, 0x00}, {0x00, 0x00, 0x00}, {0x48, 0x9c, 0x08}, {0x70, 0xbf, 0x88},
+		{0x28, 0x3c, 0x8a}, {0x50, 0x6c, 0xcf}, {0xd0, 0x48, 0x00}, {0x00, 0xcc, 0xff},
+		{0xd0, 0x58, 0x28}, {0xff, 0xa0, 0x40}, {0xfc, 0xf0, 0x50}, {0xff, 0xff, 0x80},
+		{0x00, 0x80, 0x00}, {0xcd, 0x58, 0xcd}, {0xe0, 0xe0, 0xe0}, {0xff, 0xff, 0xff},
+	}, {
+		{0, 0, 0}, {0, 0, 0}, {33, 200, 66}, {94, 220, 120},
+		{84, 85, 237}, {125, 118, 252}, {212, 82, 77}, {66, 235, 245},
+		{252, 85, 84}, {255, 121, 120}, {212, 193, 84}, {230, 206, 128},
+		{33, 176, 59}, {201, 91, 186}, {204, 204, 204}, {255, 255, 255},
+	}, {
+		{0x00, 0x00, 0x00}, {0x00, 0x00, 0x00}, {0x00, 0xcc, 0x00}, {0x00, 0xff, 0x00},
+		{0x00, 0x00, 0x80}, {0x00, 0x00, 0xff}, {0x80, 0x00, 0x00}, {0x00, 0xff, 0xff},
+		{0xcc, 0x00, 0x00}, {0xff, 0x00, 0x00}, {0xb0, 0xb0, 0x00}, {0xff, 0xff, 0x00},
+		{0x00, 0x80, 0x00}, {0xb0, 0x00, 0xb0}, {0xcc, 0xcc, 0xcc}, {0xff, 0xff, 0xff},
+	},
+};
+
+static const char *const palette_names[BMTI994A_PALETTES] = {
+	"TI-99/Sim", "TMS9918A (measured)", "Pure Colours", "Black and White"
+};
 
 static uint16_t *fb;               /* the display's */
 static int fb_pitch;
+static uint16_t colours[16];
+static int palette = -1;
 
-void bmatarist_screen_init(uint16_t *pixels, int pitch_px)
+static uint8_t shown[VDP_W * VDP_H];
+static int shown_backdrop = -1;
+static int bottom_dirty;
+
+static void make_colours(void)
+{
+	int i, p = palette == 3 ? 1 : palette;
+	for (i = 0; i < 16; i++) {
+		int r = palettes[p][i][0], g = palettes[p][i][1], b = palettes[p][i][2];
+		if (palette == 3) {
+			int y = (299 * r + 587 * g + 114 * b + 500) / 1000;
+			r = g = b = y;
+		}
+		colours[i] = (uint16_t) (((r & 0xf8) << 8) | ((g & 0xfc) << 3) | (b >> 3));
+	}
+}
+
+int bmti994a_palette(void)
+{
+	if (palette < 0) {
+		palette = host_option_int("palette", 1);
+		if (palette < 0 || palette >= BMTI994A_PALETTES)
+			palette = 1;
+		make_colours();
+	}
+	return palette;
+}
+
+void bmti994a_set_palette(int p)
+{
+	char text[4];
+	if (p < 0 || p >= BMTI994A_PALETTES)
+		return;
+	palette = p;
+	make_colours();
+	snprintf(text, sizeof text, "%d", p);
+	bmti994a_save_setting("palette", text);
+	shown_backdrop = -1;
+}
+
+const char *bmti994a_palette_name(int p)
+{
+	return p >= 0 && p < BMTI994A_PALETTES ? palette_names[p] : "";
+}
+
+void bmti994a_screen_init(uint16_t *pixels, int pitch_px)
 {
 	fb = pixels;
 	fb_pitch = pitch_px;
+	bmti994a_palette();
 }
 
-/* ---- Hatari's screen functions -------------------------------------------- */
-
-void Screen_GetPixelFormat(uint32_t *rmask, uint32_t *gmask, uint32_t *bmask,
-                           int *rshift, int *gshift, int *bshift)
+/* Picture lines Y0 to Y1 (in the picture with its border, 0 to
+   PICTURE_H). */
+static void copy_lines(int y0, int y1)
 {
-	if (rmask)
-		*rmask = 0x00ff0000;
-	if (gmask)
-		*gmask = 0x0000ff00;
-	if (bmask)
-		*bmask = 0x000000ff;
-	if (rshift)
-		*rshift = 16;
-	if (gshift)
-		*gshift = 8;
-	if (bshift)
-		*bshift = 0;
-}
-
-uint32_t Screen_MapRGB(uint8_t red, uint8_t green, uint8_t blue)
-{
-	return ((uint32_t) red << 16) | ((uint32_t) green << 8) | blue;
-}
-
-void Screen_GetDimension(uint32_t **pixels, int *width, int *height, int *pitch)
-{
-	if (pixels)
-		*pixels = picture;
-	if (width)
-		*width = picture_w;
-	if (height)
-		*height = picture_h;
-	if (pitch)
-		*pitch = picture_w * 4;
-}
-
-int Screen_GetUISocket(void)
-{
-	return 0;
-}
-
-void Screen_GetDesktopSize(int *width, int *height)
-{
-	*width = BMATARIST_FB_W;
-	*height = BMATARIST_FB_H;
-}
-
-void Screen_SetTextureScale(int width, int height, int win_width,
-                            int win_height, bool bForceCreation)
-{
-}
-
-bool Screen_SetVideoSize(int width, int height, bool bForceChange)
-{
-	uint32_t *p;
-	if (width == picture_w && height == picture_h && picture != NULL && !bForceChange)
-		return false;
-	p = calloc((size_t) width * height, sizeof(*p));
-	if (p == NULL) {
-		printf("BMAtariST: no memory for a %dx%d picture\n", width, height);
-		return false;
-	}
-	free(picture);
-	picture = p;
-	picture_w = width;
-	picture_h = height;
-	picture_changed = TRUE;
-	printf("BMAtariST: picture %dx%d\n", width, height);
-	bmatarist_video_settings_changed();
-	return true;
-}
-
-void Screen_ModeChanged(bool bForceChange)
-{
-	ConvST_ChangeResolution(bForceChange);
-}
-
-void Screen_SetTitle(const char *title)
-{
-}
-
-void Screen_Init(void)
-{
-	/* The ST's picture with its borders, low resolution doubled, as
-	   Hatari's own default (configuration.c); the display scales it. The
-	   TT's and Falcon's modes are scaled up to this size too (conv_gen.c),
-	   and with a VDI mode it is the mode's size. */
-	ConfigureParams.Screen.nZoomFactor = 1.0;
-	ConfigureParams.Screen.nMaxWidth = 2 * NUM_VISIBLE_LINE_PIXELS;
-	ConfigureParams.Screen.nMaxHeight = 2 * NUM_VISIBLE_LINES;
-	ConfigureParams.Screen.bForceMax = false;
-	ConfigureParams.Screen.bKeepResolution = false;
-	ConfigureParams.Screen.bShowStatusbar = false;
-	ConfigureParams.Screen.bShowDriveLed = false;
-	/* Every frame is shown: the display is locked to the ST's. */
-	ConfigureParams.Screen.nFrameSkips = 0;
-}
-
-void Screen_UnInit(void)
-{
-}
-
-void Screen_ClearScreen(void)
-{
-	if (picture)
-		memset(picture, 0, (size_t) picture_w * picture_h * sizeof(*picture));
-	picture_changed = TRUE;
-}
-
-void Screen_EnterFullScreen(void)
-{
-}
-
-void Screen_ReturnFromFullScreen(void)
-{
-}
-
-bool Screen_UngrabMouse(void)
-{
-	return false;
-}
-
-void Screen_GrabMouseIfNecessary(void)
-{
-}
-
-bool Screen_Lock(void)
-{
-	return picture != NULL;
-}
-
-void Screen_UnLock(void)
-{
-}
-
-bool Screen_Draw(bool bForceFlip)
-{
-	bool changed;
-	if (bQuitProgram || picture == NULL)
-		return false;
-	changed = ConvST_DrawFrame();
-	if (changed || bForceFlip)
-		picture_changed = TRUE;
-	return changed;
-}
-
-void Screen_GenConvUpdate(bool update_statusbar)
-{
-	picture_changed = TRUE;
-}
-
-uint32_t Screen_GetGenConvWidth(void)
-{
-	return picture_w;
-}
-
-uint32_t Screen_GetGenConvHeight(void)
-{
-	return picture_h;
-}
-
-int Screen_SaveBMP(const char *filename)
-{
-	return -1;
-}
-
-void Screen_StatusbarMessage(const char *msg, uint32_t msecs)
-{
-	Statusbar_AddMessage(msg, msecs);
-}
-
-void Screen_MinimizeWindow(void)
-{
-}
-
-uint32_t Screen_GetMouseState(int *mx, int *my)
-{
-	if (mx)
-		*mx = 0;
-	if (my)
-		*my = 0;
-	return 0;
-}
-
-bool Screen_ShowCursor(bool show)
-{
-	return false;
-}
-
-/* ---- To the display ----------------------------------------------------- */
-
-static void copy_lines(int y0, int y1, int w)
-{
+	const uint8_t *picture = ti_picture();
+	uint16_t border = colours[ti_backdrop() & 15];
 	int x, y;
 	for (y = y0; y < y1; y++) {
-		const uint32_t *src = picture + (size_t) y * picture_w;
-		uint16_t *dst = fb + (size_t) y * fb_pitch;
-		for (x = 0; x < w; x++) {
-			uint32_t p = src[x];
-			dst[x] = (uint16_t) (((p >> 8) & 0xf800) | ((p >> 5) & 0x07e0)
-			                     | ((p >> 3) & 0x001f));
+		uint16_t *dst = fb + (size_t) y * SCALE * fb_pitch;
+		if (y < BORDER_Y || y >= BORDER_Y + VDP_H) {
+			for (x = 0; x < PICTURE_W * SCALE; x++)
+				dst[x] = border;
+		} else {
+			const uint8_t *src = picture + (y - BORDER_Y) * VDP_W;
+			for (x = 0; x < BORDER_X * SCALE; x++) {
+				dst[x] = border;
+				dst[(BORDER_X + VDP_W) * SCALE + x] = border;
+			}
+			for (x = 0; x < VDP_W; x++) {
+				uint16_t c = colours[src[x] & 15];
+				dst[(BORDER_X + x) * SCALE] = c;
+				dst[(BORDER_X + x) * SCALE + 1] = c;
+			}
 		}
+		memcpy(dst + fb_pitch, dst, PICTURE_W * SCALE * sizeof(*dst));
 	}
 }
 
-/* How many lines at the bottom are drawn over (osd.c's notification and
-   statusbar.c's disk light). */
-#define OVERLAY_LINES 48
+/* How many of the picture's lines at the bottom are drawn over (osd.c's
+   notification and statusbar.c's disk light). */
+#define OVERLAY_LINES (48 / SCALE)
 
-void bmatarist_screen_dirty_bottom(void)
+void bmti994a_screen_dirty_bottom(void)
 {
 	bottom_dirty = TRUE;
 }
 
-int bmatarist_screen_copy(int force)
+int bmti994a_screen_copy(int force)
 {
-	int w, h;
-	if (fb == NULL || picture == NULL)
+	const uint8_t *picture = ti_picture();
+	if (fb == NULL)
 		return FALSE;
-	w = picture_w < BMATARIST_FB_W ? picture_w : BMATARIST_FB_W;
-	h = picture_h < BMATARIST_FB_H ? picture_h : BMATARIST_FB_H;
-	if (picture_changed || force) {
-		copy_lines(0, h, w);
-		picture_changed = FALSE;
+	if (force || ti_backdrop() != shown_backdrop || memcmp(picture, shown, sizeof shown) != 0) {
+		memcpy(shown, picture, sizeof shown);
+		shown_backdrop = ti_backdrop();
+		copy_lines(0, PICTURE_H);
 		bottom_dirty = FALSE;
 		return TRUE;
 	}
 	if (bottom_dirty) {
 		/* What was drawn over the picture last frame. */
-		copy_lines(h > OVERLAY_LINES ? h - OVERLAY_LINES : 0, h, w);
+		copy_lines(PICTURE_H - OVERLAY_LINES, PICTURE_H);
 		bottom_dirty = FALSE;
 	}
 	return FALSE;
 }
 
-void bmatarist_screen_view(int *w, int *h, double *aspect)
+void bmti994a_screen_view(int *w, int *h, double *aspect)
 {
-	double par = 1.0;
-	*w = picture_w < BMATARIST_FB_W ? picture_w : BMATARIST_FB_W;
-	*h = picture_h < BMATARIST_FB_H ? picture_h : BMATARIST_FB_H;
-	if (*w <= 0 || *h <= 0) {
-		*w = 640;
-		*h = 400;
-	}
-	/* An ST's colour picture with its borders (Hatari's 832x552: 416x276
-	   ST pixels, doubled) filled a 4:3 monitor, so its pixels are a little
-	   taller than wide. The monochrome monitor's 640x400 and the TT's and
-	   Falcon's modes (which Hatari scales to square pixels) are shown as
-	   they are. */
-	if (!bUseHighRes && !Config_IsMachineTT() && !Config_IsMachineFalcon()
-	    && !bUseVDIRes && *w > *h)
-		par = (4.0 / 3.0) / ((double) *w / *h);
-	*aspect = (double) *w / *h * par;
+	*w = PICTURE_W * SCALE;
+	*h = PICTURE_H * SCALE;
+	*aspect = 4.0 / 3.0;
 }

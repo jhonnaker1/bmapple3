@@ -1,0 +1,55 @@
+The TI-99/4A's ROMs
+===================
+
+BMTI994A needs the TI-99/4A's own ROMs: the console's ROM and GROMs (the
+TI's operating system and TI BASIC), and, if you want them, the Disk
+Controller's and the Speech Synthesizer's. They are Texas Instruments'
+and copyrighted, so they are not on the card: copy your own into this
+folder (roms). Any of these will do:
+
+The console (needed)
+--------------------
+
+  MAME's ti99_4a set (ti99_4a.zip): unzip it here. The files are
+    994a_rom_hb.u610  994a_rom_lb.u611
+    994a_grom0.u500   994a_grom1.u501   994a_grom2.u502
+
+  or the older MAME sets' and Classic99's files:
+    994arom.bin  (8K)   994agrom.bin  (24K)
+
+  or TI-99/Sim's console cartridge, TI-994A.ctg (made by its convert-ctg
+  from roms/ti-994a.dat). Other consoles' .ctg files (the QI console,
+  version 2.2) can be here too: choose one in the menu (F12, Machine,
+  Console ROM).
+
+BMTI994A makes TI-994A.ctg from the dumps when it starts. Once it is
+there, the dumps can be deleted.
+
+The Disk Controller (for disk images, DSK1 to DSK3)
+---------------------------------------------------
+
+  MAME's ti99_fdc set (ti99_fdc.zip): fdc_dsr.u26 and fdc_dsr.u27
+  or disk.bin (8K, older MAME sets and Classic99)
+  or TI-99/Sim's ti-disk.ctg
+
+BMTI994A makes ti-disk.ctg from them.
+
+The Speech Synthesizer
+----------------------
+
+  MAME's ti99_speech set (ti99_speech.zip): cd2325a.u2a and cd2326a.u2b
+  or spchrom.bin (32K, TI-99/Sim's)
+
+BMTI994A makes spchrom.bin from MAME's two halves.
+
+Others
+------
+
+Any TI-99/Sim recipe (a .dat file, as in TI-99/Sim's roms folder), here or
+in the cartridges folder, is made into its .ctg (name.dat into name.ctg)
+when BMTI994A starts, from the files it names, which must be in the same
+folder.
+
+After copying ROMs, reboot (F12, Reboot), or choose the console in the
+menu (F12, Machine, Console ROM). The web UI can copy them to the card
+over the network.

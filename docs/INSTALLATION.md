@@ -2,60 +2,60 @@
 
 ## What you need
 
-- A Raspberry Pi 4 Model B or Pi 400, or a Raspberry Pi 5, Pi 500 or Pi
-  500+ (the best: the TT and Falcon need one); a Raspberry Pi 3 Model B, B+
-  or A+, a Raspberry Pi Zero 2 W or a Raspberry Pi 2 Model B run the ST and
-  STE, but may not keep up with everything (a Pi Zero or Zero W starts too,
-  but is too slow; see the User Guide)
-- A microSD card (BMAtariST itself needs only a few MB; floppy images are
-  under 1 MB each)
+- A Raspberry Pi: a Pi 5, Pi 500 or Pi 500+, a Pi 4 Model B or Pi 400, a
+  Pi 3 Model B, B+ or A+, a Pi Zero 2 W, a Pi 2 Model B, or a Pi Zero or
+  Zero W (how fast each runs the TI hasn't been measured yet; see the User
+  Guide)
+- A microSD card (BMTI994A itself needs only a few MB; cartridges and disk
+  images are tiny)
 - An HDMI display, ideally one that accepts 720p at 60 Hz (and 50 Hz, for
-  PAL programs)
-- A USB keyboard and a USB mouse (GEM, the ST's desktop, needs one); a USB
-  gamepad if you like
+  a European TI)
+- A USB keyboard; a USB gamepad if you like
+- The TI-99/4A's ROMs (see below)
 
 ## Prepare the SD card
 
-1. Download `bmatarist-v<version>.zip` from the releases page, or build it
+1. Download `bmti994a-v<version>.zip` from the releases page, or build it
    yourself (see [BUILDING.md](BUILDING.md)) and use `build/sdcard/`.
 2. Format the SD card as FAT32.
 3. Extract the zip to the root of the card, so that the kernels
    (`kernel_2712.img`, `kernel8-rpi4.img`, `kernel8-32.img`, `kernel7.img`,
    `kernel.img`) and `config.txt` are at the top level, not in a folder (a
    Pi 4 or 5 with them in a folder shows its firmware's "not found" screen).
-4. Copy your floppy images to the card. The `disks` folder is there for
-   them, but any folder works. If you have images of Atari's TOS, copy them
-   into the `tos` folder (see below).
-5. Put the card in the Pi, connect the display, keyboard and mouse, and
-   switch on.
+4. Copy the TI's ROMs into the `roms` folder (below), your cartridges into
+   `cartridges` and disk images into `disks`.
+5. Put the card in the Pi, connect the display and keyboard, and switch on.
 
 There is no image to write and nothing to install on the card beyond
 copying the files.
 
-## TOS
+## The TI's ROMs
 
-The card starts EmuTOS, the free TOS (`tos/etos1024k.img`), which runs on
-every machine BMAtariST emulates, so nothing else is needed. Atari's own
-TOS is copyrighted, so BMAtariST can't include it: copy images of your own
-into the `tos` folder and choose one in the menu (F12, *Machine*, *TOS*).
-See [TOS.txt](TOS.txt).
+The TI-99/4A's ROMs are Texas Instruments', and copyrighted, so BMTI994A
+can't include them. Copy yours into the `roms` folder: MAME's `ti99_4a`
+set (unzipped: `994a_rom_hb.u610`, `994a_rom_lb.u611`, `994a_grom0.u500` to
+`994a_grom2.u502`) for the console, and if you want them `ti99_fdc` for the
+Disk Controller and `ti99_speech` for the Speech Synthesizer. Older names
+(`994arom.bin`, `994agrom.bin`, `disk.bin`, `spchrom.bin`) and TI-99/Sim's
+`.ctg` files work too. See [ROMS.txt](ROMS.txt).
 
 ## First boot
 
-EmuTOS shows its welcome screen, tries drive A: and then shows the GEM
-desktop, after about fifteen seconds (as long as a real ST with no disk in
-its drive). Press **F12** for the menu: *Floppy Disks*, *Drive A:*, *Insert
-a Disk...* puts a floppy image in, and *Restart* starts the ST from it. The
-disks are remembered for next time.
+BMTI994A makes TI-99/Sim's ROM files from your dumps (the first time only),
+and the TI's title screen comes up a few seconds after switching on. Press
+a key, then **1** for TI BASIC. Press **F12** for the menu: *Cartridge*,
+*Insert a Cartridge...* puts a cartridge in, and the TI starts again with
+it. The cartridge and disks are remembered for next time.
 
-USB keyboards, mice and gamepads can be plugged in and out while it runs.
+USB keyboards and gamepads can be plugged in and out while it runs.
 
 The display is set to 720p at 60 Hz. If you get no picture, see
 [Troubleshooting](USER_GUIDE.md#troubleshooting) in the User Guide.
 
 ## Networking (optional)
 
-To manage the card's files from a browser, and start floppy images from it,
+To manage the card's files from a browser (and copy the ROMs to it), and
+start cartridges and disks from it,
 turn on Ethernet or Wi-Fi under *Network* in the F12 menu, then reboot; the
 web UI's address is shown at the bottom of the screen. For Wi-Fi, *Scan
 for Wi-Fi Networks* lists the networks in range and asks for the password.
@@ -65,8 +65,8 @@ See [Networking and the web UI](USER_GUIDE.md#networking-and-the-web-ui).
 
 Copy the new release's files over the old ones, except for files you have
 changed: `config.txt` and `cmdline.txt` if you edited them. Your settings
-(`bmatarist.cfg`, `hatari.cfg`, `wpa_supplicant.conf`), your TOS images,
-disk images and saved states are not in the release zip and stay as they are.
+(`bmti994a.cfg`, `wpa_supplicant.conf`), your ROMs, cartridges, disk images
+and saved states are not in the release zip and stay as they are.
 
 With networking on, a new kernel (`kernel_2712.img` for a Pi 5, 500 or
 500+, `kernel8-rpi4.img` for a Pi 4 or 400, `kernel8-32.img` for a Pi 3 or

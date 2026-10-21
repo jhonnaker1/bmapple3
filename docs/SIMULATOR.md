@@ -1,22 +1,23 @@
-# Testing and debugging BMAtariST on a PC
+# Testing and debugging BMTI994A on a PC
 
-BMAtariST isn't tested in QEMU. On the Pi it runs bare metal, on the Circle
+BMTI994A isn't tested in QEMU. On the Pi it runs bare metal, on the Circle
 kernel with no Linux underneath, and QEMU's Raspberry Pi machines don't
 emulate enough of the Pi (its VideoCore display, HDMI sound, USB and Wi-Fi
-as BMAtariST uses them) to run it. There would be nothing to strace either:
-strace follows a Linux program's system calls, and BMAtariST makes none.
+as BMTI994A uses them) to run it. There would be nothing to strace either:
+strace follows a Linux program's system calls, and BMTI994A makes none.
 
-What BMAtariST has instead is a **PC simulator** (`tools/hostsim`, from
-BMCoco): the same emulator code that runs on the Pi (Hatari and BMAtariST's
-front end for it, `src/port/`), built as an ordinary program for Linux or
-macOS, with a simulated display, sound, keyboard, mouse, joysticks and SD
+What BMTI994A has instead is a **PC simulator** (`tools/hostsim`, from
+BMCoco): the same emulator code that runs on the Pi (TI-99/Sim and
+BMTI994A's front end for it, `src/port/`), built as an ordinary program for
+Linux or macOS, with a simulated display, sound, keyboard, joysticks and SD
 card in place of the Pi's. Because it's an ordinary program, **gdb, lldb,
 strace and the rest work on it** as on any other program.
 
 ## What it can and can't show
 
-The simulator runs the ST's emulation, TOS, the menu, the floppy and hard
-disk handling, saved states, and BMAtariST's pacing and sound logic. A
+The simulator runs the TI's emulation, its ROMs, the menu, the ROM files
+made from dumps, cartridges, the disk handling, saved states, and
+BMTI994A's pacing and sound logic. A
 problem in any of those usually shows up in it too.
 
 It does **not** run the Pi side: the Circle kernel, the Pi's display and
@@ -29,7 +30,8 @@ up there, the Pi's log (at the end of this page) is the next.
 
 ## Setting it up
 
-You need a C compiler, `make`, `git`, `curl`, `unzip` and Python 3. No
+You need a C and C++ compiler (C++20), `make`, `git`, `unzip` and
+Python 3. No
 Raspberry Pi toolchain is needed for the simulator.
 
 **Linux** (Debian, Ubuntu, Raspberry Pi OS):
@@ -41,12 +43,12 @@ sudo apt install build-essential git curl unzip python3 gdb strace
 **macOS**: install Xcode's command line tools (`xcode-select --install`),
 which include `clang`, `make`, `git` and the `lldb` debugger.
 
-Get the source, with Hatari and zlib (git submodules):
+Get the source, with TI-99/Sim (a git submodule):
 
 ```
-git clone https://github.com/jhonnaker1/bmatarist
-cd bmatarist
-git submodule update --init third_party/hatari third_party/zlib
+git clone https://github.com/jhonnaker1/bmti994a
+cd bmti994a
+git submodule update --init third_party/ti99sim
 ```
 
 (`git clone --recursive` works too, but also fetches circle-stdlib, which
@@ -58,11 +60,24 @@ Build and run the tests:
 tools/hostsim/run_tests.sh
 ```
 
-The first build takes a few minutes: Hatari's CPU core is about 35 MB of
-generated C. The tests boot EmuTOS (downloaded the first time, as for the
-SD card) to its desktop and check the frame lock, the sound, the keyboard,
-mouse and menu, saved states, the machine switching, a folder as drive C:
-and the web UI's requests.
+Texas Instruments' ROMs can't be shipped, so the tests run a stand-in
+console ROM (`tools/hostsim/make_test_rom.py`, a small TMS9900 program:
+colour bars, and a red border and a 440 Hz tone while a key is down), made
+into TI-994A.ctg as real ROM dumps are. They check the ROM files being
+made, the frame lock (NTSC and PAL), the picture, the keyboard, the sound,
+the menu, settings, joysticks, saved states, cartridges (made from a ROM
+file), a card with no ROMs, and the web UI's requests.
+
+With the TI's own ROMs, they also boot to the title screen and TI BASIC,
+type a program that changes the screen's colour and plays a tone and run
+it, check the speech ROM, and, with the Disk Controller's ROM, save a
+program to a blank disk image, check it was written back to the card, and
+load it back and run it in a new session. Give them a folder with MAME's
+`ti99_4a.zip`, `ti99_speech.zip` and `ti99_fdc.zip` (or the files in them):
+
+```
+BMTI994A_ROMS=~/mame/roms tools/hostsim/run_tests.sh
+```
 
 Each test runs in its own folder under `tools/hostsim/out/`, which stands
 in for the SD card, with its log (`log.txt`) and screenshots (`.ppm`).
@@ -73,23 +88,24 @@ in for the SD card, with its log (`log.txt`) and screenshots (`.ppm`).
 tools/hostsim/live.sh
 ```
 
-then open <http://127.0.0.1:8064/> in a browser. The ST's screen, sound,
-keyboard, mouse and gamepads are in the page, and F12 opens BMAtariST's
-menu as on the Pi. The simulator's SD card is `tools/hostsim/out/live`, set
-up as the Pi's: EmuTOS in `tos`, and `disks`, `hd` and `snapshots` folders
-for your files. A folder with your own TOS images can be given:
+then open <http://127.0.0.1:8064/> in a browser. The TI's screen, sound,
+keyboard and gamepads are in the page, and F12 opens BMTI994A's menu as on
+the Pi. The simulator's SD card is `tools/hostsim/out/live`, set up as the
+Pi's, with `roms`, `cartridges`, `disks` and `snapshots` folders. Give it a
+folder with the TI's ROMs (MAME's `ti99_*.zip` sets are unzipped into
+`roms`); without one it runs the tests' stand-in:
 
 ```
-tools/hostsim/live.sh /path/to/your/tos/images
+tools/hostsim/live.sh /path/to/your/mame/roms
 ```
 
-Options from `cmdline.txt` go in `BMATARIST_CMDLINE`:
+Options from `cmdline.txt` go in `BMTI994A_CMDLINE`:
 
 ```
-BMATARIST_CMDLINE="volume=50" tools/hostsim/live.sh
+BMTI994A_CMDLINE="volume=50" tools/hostsim/live.sh
 ```
 
-Its messages (the same as the Pi's log, Hatari's included) go to the
+Its messages (the same as the Pi's log, TI-99/Sim's included) go to the
 terminal. Ctrl+C stops it.
 
 ## Debugging it
@@ -102,22 +118,22 @@ a debugger to it from another terminal.
 Linux:
 
 ```
-sudo gdb -p $(pgrep -f build/bmatarist_sim)
+sudo gdb -p $(pgrep -f build/bmti994a_sim)
 (gdb) thread apply all bt
 ```
 
 macOS:
 
 ```
-lldb -p $(pgrep -f build/bmatarist_sim)
+lldb -p $(pgrep -f build/bmti994a_sim)
 (lldb) thread backtrace all
 ```
 
-The backtrace shows where each thread is, in BMAtariST's and Hatari's
+The backtrace shows where each thread is, in BMTI994A's and TI-99/Sim's
 source (the simulator is built with debugging information). When the
 emulation is running normally, the main thread is somewhere under
-`m68k_run()` (the ST's CPU) or `host_video_present()` (waiting for the next
-frame). Type `continue` to let it go on, or `detach` and `quit` to leave it
+`ti_run_frame()` (the TI's CPU, TI-99/Sim's `Run()`) or
+`host_video_present()` (waiting for the next frame). Type `continue` to let it go on, or `detach` and `quit` to leave it
 running.
 
 To run it under the debugger from the start instead, run it from its SD
@@ -125,33 +141,26 @@ card folder:
 
 ```
 cd tools/hostsim/out/live
-BMATARIST_LIVE=8064 BMATARIST_CMDLINE="root=." gdb ../../build/bmatarist_sim
+BMTI994A_LIVE=8064 BMTI994A_CMDLINE="root=." gdb ../../build/bmti994a_sim
 (gdb) run < /dev/null
 ```
 
 and press Ctrl+C in gdb when it's stuck.
 
-### Hatari's own logs
-
-Hatari's settings file on the simulator's SD card (or the Pi's),
-`hatari.cfg`, has a `[Log]` section: `nTextLogLevel = 4` logs everything
-Hatari has to say (it's 3, warnings and information, by default), to the
-same place as BMAtariST's messages.
-
 ### Scripts
 
-The simulator can also run a script of key presses, mouse moves and
+The simulator can also run a script of key presses, typing and
 screenshots on its standard input, with time measured in frames, so that a
 problem can be repeated exactly. For example:
 
 ```
 cd tools/hostsim/out/live
-printf '1500 shot desktop.ppm\n1510 key 0x45 1\n1512 key 0x45 0\n1540 shot menu.ppm\n1541 quit\n' |
-    BMATARIST_CMDLINE="root=." ../../build/bmatarist_sim
+printf '300 shot title.ppm\n310 key 0x45 1\n312 key 0x45 0\n340 shot menu.ppm\n341 quit\n' |
+    BMTI994A_CMDLINE="root=." ../../build/bmti994a_sim
 ```
 
-saves EmuTOS's desktop at frame 1500, presses F12 (USB HID usage 0x45) and
-saves the menu at frame 1540. The commands are listed at the top of
+saves the title screen at frame 300, presses F12 (USB HID usage 0x45) and
+saves the menu at frame 340. The commands are listed at the top of
 `tools/hostsim/host_sim.c`, and `tools/hostsim/run_tests.sh` has many
 examples.
 
@@ -159,26 +168,26 @@ Useful settings, as environment variables:
 
 | Variable                        | Does                                                       |
 |---------------------------------|------------------------------------------------------------|
-| `BMATARIST_CMDLINE`             | Options as in `cmdline.txt` (`root=.` is the SD card)      |
-| `BMATARIST_REFRESH`             | The display's refresh rate (default 60)                    |
-| `BMATARIST_SIM_RATE`            | The sound output's rate (48000 for a Pi 4 or 5's HDMI)     |
-| `BMATARIST_IP`                  | Pretend the network is up with this address (from frame 100) |
-| `BMATARIST_WIFI`                | Pretend Wi-Fi is running, with a few networks to choose from |
-| `BMATARIST_REFRESH_LATER`       | Change the display's refresh rate to this at frame 30      |
+| `BMTI994A_CMDLINE`             | Options as in `cmdline.txt` (`root=.` is the SD card)      |
+| `BMTI994A_REFRESH`             | The display's refresh rate (default 60)                    |
+| `BMTI994A_SIM_RATE`            | The sound output's rate (48000 for a Pi 4 or 5's HDMI)     |
+| `BMTI994A_IP`                  | Pretend the network is up with this address (from frame 100) |
+| `BMTI994A_WIFI`                | Pretend Wi-Fi is running, with a few networks to choose from |
+| `BMTI994A_REFRESH_LATER`       | Change the display's refresh rate to this at frame 30      |
 
 ## On the Pi itself
 
 On the Pi there is no debugger or strace, but there is a log. Add
-`enable_logging=file` to the line in `cmdline.txt`, and BMAtariST writes
-`bmatarist.log` in the root of the SD card (and to the serial port: GPIO14
+`enable_logging=file` to the line in `cmdline.txt`, and BMTI994A writes
+`bmti994a.log` in the root of the SD card (and to the serial port: GPIO14
 TX and GPIO15 RX at 115200 baud, for a USB serial adapter, which keeps
 working even when the SD card doesn't).
 
 What the log shows:
 
-- The Pi, the display and sound, the TOS images found and the machine.
-- Hatari's own messages: the TOS loaded, disks inserted, written back and
-  ejected, a GEMDOS drive's folder.
+- The Pi, the display and sound, the ROMs found and the files made from
+  them, the console, the cartridge and the disks.
+- TI-99/Sim's own messages (the ROMs it loads).
 - If the emulation stops moving for 3 seconds, `Emulator has not moved for
   3 s; last seen:` and what it was doing. That line is the most useful one
   for a hang.
@@ -186,9 +195,9 @@ What the log shows:
 When something goes wrong, the most helpful report has:
 
 1. What you did, step by step, and what happened.
-2. The BMAtariST version and which Pi.
-3. `bmatarist.log` from the card, with `enable_logging=file` (taking the
+2. The BMTI994A version and which Pi.
+3. `bmti994a.log` from the card, with `enable_logging=file` (taking the
    card out right after the problem; the log is written as it goes).
-4. Your `cmdline.txt`, `bmatarist.cfg` and `hatari.cfg`.
-5. If it involves a disk or program, which one, or the file if it's free
-   to share.
+4. Your `cmdline.txt` and `bmti994a.cfg`, and the list of files in `roms`.
+5. If it involves a cartridge, disk or program, which one, or the file if
+   it's free to share.

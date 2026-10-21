@@ -8,12 +8,12 @@
 // The uniform kinds and fields follow Mesa, src/broadcom/compiler/
 // v3d_compiler.h (Copyright (C) 2016 Broadcom, MIT licence).
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
+// This file is part of BMTI994A, a bare metal TI-99/4A emulator for
 // the Raspberry Pi. See LICENSE for licensing details.
 //
 
-#ifndef BMATARIST_V3D_SHADER_H_
-#define BMATARIST_V3D_SHADER_H_
+#ifndef BMTI994A_V3D_SHADER_H_
+#define BMTI994A_V3D_SHADER_H_
 
 #include <stdint.h>
 

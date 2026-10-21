@@ -1,52 +1,51 @@
-/* An Atari ST theme: GEM's black on white (and its menu bar) for the name,
-   on the dark glass of a switched-off monitor, with the ST's green desktop
-   for what is chosen, and the first colours of the ST's default low
-   resolution palette (white, red, green, blue) as a colour bar. The colour
-   names are the ones the page has always used (the JS and HTML refer to
-   them); they no longer describe the colours. */
+/* A TI-99/4A theme: the console's black, TI BASIC's
+   cyan for what is chosen, the Texas Instruments red, and the colour bars
+   of the TI's title screen as a colour bar. The colour names are the ones
+   the page has always used (the JS and HTML refer to them); they no longer
+   describe the colours. */
 :root {
   color-scheme: dark;
-  --bg: #0b0c0b;
-  --bg-2: #101210;
-  --panel: #161916;
-  --panel-2: #1d211d;
-  --border: #2f352f;
-  --border-soft: #202520;
-  --fg: #eeeeee;
-  --muted: #b4b8b4;
-  --dim: #767c76;
-  --cream: #f4f4f4;
-  --key: #1e221e;
-  --key-hi: #282d28;
-  --key-edge: #050605;
-  /* The ST's default palette: $777 white, $700 red, $070 green, $007 blue,
-     and GEM's ink */
-  --st-white: #eeeeee;
-  --st-red: #ee2222;
-  --st-green: #22dd22;
-  --st-blue: #3a6cff;
-  --st-yellow: #eedd22;
-  --st-ink: #000000;
-  --gold: var(--st-green);
-  --gold-hi: #7cf28e;
-  --gold-lo: #16a816;
-  --orange: var(--st-red);
-  --rust: #c81818;
-  --blue: var(--st-green);
-  --cyan: var(--st-blue);
-  --purple: var(--st-red);
-  --pink: var(--st-blue);
-  --green: var(--st-green);
-  --amber: var(--st-yellow);
-  --red: var(--st-red);
-  --stripe-1: var(--st-white);
-  --stripe-2: var(--st-red);
-  --stripe-3: var(--st-green);
-  --stripe-4: var(--st-blue);
-  /* The colour bar: the ST's first palette colours */
+  --bg: #0a0b0c;
+  --bg-2: #101214;
+  --panel: #16191b;
+  --panel-2: #1d2124;
+  --border: #30363a;
+  --border-soft: #212629;
+  --fg: #ececec;
+  --muted: #b2b8bc;
+  --dim: #767d82;
+  --cream: #f2f2f2;
+  --key: #1d2124;
+  --key-hi: #282d31;
+  --key-edge: #050606;
+  /* TMS9918A colours (the title screen's bars) and the TI logo's red */
+  --ti-cyan: #42ebf5;
+  --ti-blue: #5455ed;
+  --ti-red: #d4524d;
+  --ti-green: #21c842;
+  --ti-yellow: #d4c154;
+  --ti-magenta: #c95bba;
+  --ti-white: #eeeeee;
+  --gold: var(--ti-cyan);
+  --gold-hi: #9df6fb;
+  --gold-lo: #1fb3bd;
+  --orange: var(--ti-red);
+  --rust: #b03a35;
+  --blue: var(--ti-cyan);
+  --cyan: var(--ti-blue);
+  --purple: var(--ti-magenta);
+  --pink: var(--ti-blue);
+  --green: var(--ti-green);
+  --amber: var(--ti-yellow);
+  --red: var(--ti-red);
+  --stripe-1: var(--ti-red);
+  --stripe-2: var(--ti-yellow);
+  --stripe-3: var(--ti-green);
+  --stripe-4: var(--ti-blue);
+  /* The colour bar: some of the title screen's */
   --colour-bar: linear-gradient(90deg,
-    var(--st-white) 0 25%, var(--st-red) 25% 50%,
-    var(--st-green) 50% 75%, var(--st-blue) 75% 100%);
+    var(--ti-red) 0 16.6%, var(--ti-green) 16.6% 33.3%, var(--ti-yellow) 33.3% 50%,
+    var(--ti-magenta) 50% 66.6%, var(--ti-blue) 66.6% 83.3%, var(--ti-cyan) 83.3% 100%);
   --grad: linear-gradient(180deg, var(--gold-hi), var(--gold-lo));
   --display: "Helvetica Neue", "Arial Black", "Arial Bold", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -61,8 +60,8 @@ body {
   font: 14px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   color: var(--fg);
   background:
-    radial-gradient(1200px 600px at 80% -10%, rgba(52, 224, 52, 0.08), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(255, 122, 28, 0.06), transparent 60%),
+    radial-gradient(1200px 600px at 80% -10%, rgba(66, 235, 245, 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(212, 82, 77, 0.06), transparent 60%),
     var(--bg);
 }
 
@@ -178,7 +177,7 @@ a:hover { text-decoration: underline; }
 .side-drop[hidden] { display: none; }
 .side-drop.disabled { opacity: 0.4; pointer-events: none; }
 /* files dragged over the file list itself */
-.fb-card.over { outline: 2px dashed var(--gold); outline-offset: -2px; background: rgba(52, 224, 52, 0.06); }
+.fb-card.over { outline: 2px dashed var(--gold); outline-offset: -2px; background: rgba(66, 235, 245, 0.06); }
 
 .sys-head { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 8px; }
 .sys-card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
@@ -554,7 +553,7 @@ body.modal-open { overflow: hidden; }
 
 /* ---------- name ---------- */
 
-/* BMAtariST's name as GEM shows a title: black letters on white, with the
+/* BMTI994A's name as GEM shows a title: black letters on white, with the
    colour bar under it. */
 .sidebar-name, .welcome-text {
   font-family: var(--mono);

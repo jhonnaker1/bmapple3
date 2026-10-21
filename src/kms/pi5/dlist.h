@@ -8,12 +8,12 @@
 //
 // Pure computation, so tools/pi4kms can test it on a PC.
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
+// This file is part of BMTI994A, a bare metal TI-99/4A emulator for
 // the Raspberry Pi. See LICENSE for licensing details.
 //
 
-#ifndef BMATARIST_KMS_PI5_DLIST_H_
-#define BMATARIST_KMS_PI5_DLIST_H_
+#ifndef BMTI994A_KMS_PI5_DLIST_H_
+#define BMTI994A_KMS_PI5_DLIST_H_
 
 #include <stdint.h>
 

@@ -1,7 +1,7 @@
 //
 // logging.cpp
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
+// This file is part of BMTI994A, a bare metal TI-99/4A emulator for
 // the Raspberry Pi. See LICENSE for licensing details.
 //
 // Based on BMC64's CLoggingDevice.

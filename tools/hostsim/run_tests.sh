@@ -4,10 +4,15 @@
 # scripted tests and checks the results.
 #
 #   tools/hostsim/run_tests.sh
+#   BMTI994A_ROMS=~/mame/roms tools/hostsim/run_tests.sh
 #
-# The tests boot EmuTOS (fetched by make_emutos.sh, as for the SD card) to
-# its desktop. Output, including screenshots (.ppm), goes to
-# tools/hostsim/out/.
+# Texas Instruments' ROMs can't be shipped, so the tests run a stand-in
+# console ROM (make_test_rom.py): colour bars, and a red border and a tone
+# while a key is down. With BMTI994A_ROMS set to a folder with the real
+# ones (MAME's ti99_4a.zip, ti99_speech.zip and ti99_fdc.zip, or the files
+# in them, or ti99sim's .ctg files), they also boot TI BASIC, type and run
+# programs in it, and save one to a disk and load it back. Output,
+# including screenshots (.ppm), goes to tools/hostsim/out/.
 #
 
 set -u
@@ -15,27 +20,30 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 OUT=$HERE/out
-SIM=$HERE/build/bmatarist_sim
+SIM=$HERE/build/bmti994a_sim
 
 make -s -C "$HERE" -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)" || exit 1
 
 rm -rf "$OUT"
-mkdir -p "$OUT/card"
-"$ROOT/make_emutos.sh" "$OUT/card" > /dev/null || exit 1
-TOS=$OUT/card/tos
+mkdir -p "$OUT/standin"
+python3 "$HERE/make_test_rom.py" "$OUT/standin" || exit 1
 
 FAILED=0
 pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1: $2"; FAILED=$((FAILED + 1)); }
 
-# run NAME REFRESH CMDLINE SCRIPT: runs the simulator in out/NAME, a
-# stand-in SD card with EmuTOS in its tos folder.
+# run NAME REFRESH CMDLINE SCRIPT [ROMS]: runs the simulator in out/NAME, a
+# stand-in SD card with the ROM files of the folder ROMS (the stand-in's)
+# in its roms folder.
 run() {
-    local name=$1 refresh=$2 cmdline=$3 script=$4
-    mkdir -p "$OUT/$name"
-    ln -s "$TOS" "$OUT/$name/tos" 2>/dev/null
-    (cd "$OUT/$name" && printf "$script" | BMATARIST_REFRESH=$refresh \
-        BMATARIST_CMDLINE="root=. $cmdline" "$SIM" > log.txt 2>&1)
+    local name=$1 refresh=$2 cmdline=$3 script=$4 roms=${5-$OUT/standin}
+    mkdir -p "$OUT/$name/roms"
+    if [ -n "$roms" ] && [ ! -f "$OUT/$name/roms/.copied" ]; then
+        cp "$roms"/* "$OUT/$name/roms/" 2>/dev/null
+        touch "$OUT/$name/roms/.copied"
+    fi
+    (cd "$OUT/$name" && printf "$script" | BMTI994A_REFRESH=$refresh \
+        BMTI994A_CMDLINE="root=. $cmdline" "$SIM" > log.txt 2>&1)
 }
 
 # check_log NAME REGEX MESSAGE: the log must contain REGEX
@@ -57,7 +65,7 @@ check_cfg() {
 }
 
 no_underruns() {
-    if grep -q "audio underrun" "$OUT/$1/log.txt"; then
+    if grep -q "underruns [1-9]" "$OUT/$1/log.txt"; then
         fail "$1" "audio underrun (see out/$1/log.txt)"
     else
         pass "$1: no audio underruns"
@@ -88,7 +96,8 @@ sound_made() {
     fi
 }
 
-# count NAME FILE R G B: how many pixels of that colour the screenshot has
+# count NAME FILE R G B: how many pixels of that colour (as the RGB565
+# frame buffer has it) the screenshot has
 count() {
     python3 - "$OUT/$1/$2.ppm" "$3" "$4" "$5" <<'EOF'
 import sys
@@ -99,20 +108,23 @@ except OSError:
     sys.exit(0)
 parts = data.split(b'\n', 3)
 px = parts[3]
-want = bytes(int(v) for v in sys.argv[2:5])
+r, g, b = (int(v) for v in sys.argv[2:5])
+want = bytes([(r >> 3) * 255 // 31, (g >> 2) * 255 // 63, (b >> 3) * 255 // 31])
 print(sum(1 for i in range(0, len(px), 3) if px[i:i + 3] == want))
 EOF
 }
 
-# desktop NAME FILE: EmuTOS's green desktop is on the screen (an ST's
-# green, 0x070, or an STE's, 0x0F0)
-desktop() {
+# The TMS9918A's cyan and dark red (screen.c's default colours).
+CYAN="66 235 245" DKRED="212 82 77"
+
+# colour NAME FILE R G B MIN WHAT: at least MIN pixels of that colour
+colour() {
     local n
-    n=$(( $(count "$1" "$2" 0 238 0) + $(count "$1" "$2" 0 255 0) ))
-    if [ "$n" -gt 50000 ]; then
-        pass "$1: EmuTOS's desktop ($2)"
+    n=$(count "$1" "$2" $3 $4 $5)
+    if [ "$n" -ge "$6" ]; then
+        pass "$1: $7 ($2)"
     else
-        fail "$1" "no desktop in $2.ppm ($n green pixels)"
+        fail "$1" "$7: only $n pixels in $2.ppm"
     fi
 }
 
@@ -132,47 +144,50 @@ differ() {
 }
 
 # USB HID usages used below.
-F12=0x45 DOWN=0x51 ENTER=0x28 ESC=0x29 POWER=0x66 A=0x04
+F12=0x45 DOWN=0x51 ENTER=0x28 ESC=0x29 POWER=0x66 A=0x04 CAPS=0x39
 
+# LINES FRAME LINE...: types each line (and Enter) from FRAME, 250 frames
+# apart: TI BASIC misses keys typed while it takes in a line.
+lines() {
+    local f=$1
+    shift
+    for l in "$@"; do printf '%d type %s\\\\n\\n' "$f" "$l"; f=$((f + 250)); done
+}
 # KEY USAGE FRAME: press at FRAME, release two frames later
 key() { printf '%d key %s 1\\n%d key %s 0\\n' "$2" "$1" $(($2 + 2)) "$1"; }
+# HOLD USAGE FROM TO: held from FROM to TO
+hold() { printf '%d key %s 1\\n%d key %s 0\\n' "$2" "$1" "$3" "$1"; }
 # DOWNS N FRAME: N presses of Down from FRAME, four frames apart
 downs() {
     local i
     for ((i = 0; i < $1; i++)); do key $DOWN $(($2 + i * 4)); done
 }
 
-echo "Boot to EmuTOS's desktop, locked to a 60 Hz display"
-# The 1024K EmuTOS is a US one: an NTSC ST, 60 Hz.
-run boot 60 "" '1500 shot a.ppm\n1501 shot b.ppm\n1800 audio\n1801 quit\n'
-check_log boot "ST 60\.0[0-9] Hz, synchronised to the display" "locked to 60 Hz"
-check_log boot "1 TOS image" "EmuTOS found in tos/"
-check_log boot "picture 832x552" "the ST's picture with its borders"
-check_cfg boot hatari.cfg "^szTosImageFileName = .*etos1024k\.img" "a new card's hatari.cfg names EmuTOS"
-desktop boot a
+echo "The stand-in console ROM, locked to a 60 Hz display"
+run boot 60 "" "100 shot a.ppm\n101 shot b.ppm\n$(hold $A 110 140)130 shot key.ppm\n160 shot up.ppm\n300 audio\n301 quit\n"
+check_log boot "made \./roms/TI-994A\.ctg" "TI-994A.ctg made from 994arom.bin and 994agrom.bin"
+check_log boot "1 console ROM" "the console ROM found"
+check_log boot "TI 59\.94 Hz, synchronised to the display" "an American TI locked to 60 Hz"
+check_log boot "view 568x480" "the picture with its border, doubled"
+colour boot a $CYAN 100000 "the TI's cyan backdrop"
 same boot a b
+colour boot key $DKRED 100000 "a key down: dark red (the TI read its keyboard)"
+colour boot up $CYAN 100000 "and cyan again"
+sound_made boot
 no_underruns boot
 every_frame boot
 
-echo "Starting again from the saved settings"
-mkdir -p "$OUT/boot2"
-cp "$OUT/boot/hatari.cfg" "$OUT/boot2/hatari.cfg"
-run boot2 60 "" '1500 shot a.ppm\n1501 quit\n'
-desktop boot2 a
-
-echo "On a 50 Hz display"
-run timer 50 "" '1500 shot a.ppm\n1800 audio\n1801 quit\n'
-check_log timer "timer paced" "a 60 Hz ST on a 50 Hz display is timer paced"
-desktop timer a
+echo "A European TI (PAL)"
+run pal 50 "pal=1" "100 shot a.ppm\n300 audio\n301 quit\n"
+check_log pal "TI 50\.00 Hz, synchronised" "50 Hz, locked to a 50 Hz display"
+colour pal a $CYAN 100000 "the picture"
+run timer 50 "" "100 shot a.ppm\n300 audio\n301 quit\n"
+check_log timer "timer paced" "an American TI on a 50 Hz display is timer paced"
 no_underruns timer
 
-echo "Sound at 44.1 and 48 kHz: the keyboard's click"
-# Keys pressed on the desktop click (the YM2149). The ST's 60.04 Hz locked
-# to 60 Hz runs a little fast: the sound must be squeezed to fit, never
-# cut off with the buffer full.
+echo "Sound at 44.1 and 48 kHz"
 for rate in 44100 48000; do
-    BMATARIST_SIM_RATE=$rate run sound$rate 60 "" \
-        "$(key $A 1500)$(key $A 1560)$(key $A 1620)3000 audio\n3001 quit\n"
+    BMTI994A_SIM_RATE=$rate run sound$rate 60 "" "$(hold $A 100 400)$(hold $A 500 800)1000 audio\n1001 quit\n"
     line=$(grep "audio written" "$OUT/sound$rate/log.txt" | tail -1)
     max=$(echo "$line" | sed 's/.*after write max \([0-9]*\).*/\1/')
     cap=$(grep "sound open" "$OUT/sound$rate/log.txt" | head -1 | sed 's/.*, \([0-9]*\) frames.*/\1/')
@@ -184,88 +199,148 @@ for rate in 44100 48000; do
     no_underruns sound$rate
     sound_made sound$rate
 done
-run volume0 60 "volume=0" "$(key $A 1500)$(key $A 1560)1800 audio\n1801 quit\n"
+run volume0 60 "volume=0" "$(hold $A 100 200)300 audio\n301 quit\n"
 check_log volume0 "changing samples 0" "volume=0 is silent"
 
-echo "Mouse"
-# Moving the mouse moves the ST's pointer; the right button doesn't stop
-# anything.
-run mouse 60 "" '1500 shot before.ppm\n1510 mouse 40 30 0\n1511 mouse 40 30 0\n1512 mouse 40 30 0\n1530 shot after.ppm\n1540 mouse 0 0 2\n1542 mouse 0 0 0\n1560 shot right.ppm\n1561 quit\n'
-differ mouse before after
-desktop mouse right
-
 echo "Menu (F12)"
-# Open, Esc closes; the picture comes back as it was.
-run menu 60 "" "1500 shot before.ppm\n$(key $F12 1510)1530 shot menu.ppm\n$(key $ESC 1540)1560 shot after.ppm\n1561 quit\n"
-n=$(count menu menu 255 255 255)
-if [ "$n" -gt 100000 ]; then
-    pass "menu: F12 opens the menu"
-else
-    fail menu "no menu on the screen ($n white pixels)"
-fi
+run menu 60 "" "100 shot before.ppm\n$(key $F12 110)130 shot menu.ppm\n$(key $ESC 140)160 shot after.ppm\n161 quit\n"
+check_log menu "view 640x460" "F12 opens the menu"
+differ menu before menu
 same menu before after
-run padmenu 60 "" '1500 pad 0 0\n1510 pad 0 0x0100\n1514 pad 0 0\n1530 shot menu.ppm\n1531 quit\n'
-n=$(count padmenu menu 255 255 255)
-if [ "$n" -gt 100000 ]; then
-    pass "padmenu: a gamepad's Home opens the menu"
-else
-    fail padmenu "no menu on the screen ($n white pixels)"
-fi
+run padmenu 60 "" '100 pad 0 0\n110 pad 0 0x0100\n114 pad 0 0\n130 quit\n'
+check_log padmenu "view 640x460" "a gamepad's Home opens the menu"
 
 echo "Settings are saved"
-# Menu, Video (eight down), Show Disk Activity (five down): off.
-run settings 60 "" "$(key $F12 1500)$(downs 8 1510)$(key $ENTER 1550)$(downs 5 1560)$(key $ENTER 1590)$(key $F12 1600)1620 quit\n"
-check_cfg settings bmatarist.cfg "^disk_activity=0" "Video > Show Disk Activity saved to bmatarist.cfg"
+# Menu, Video (seven down), Show Disk Activity (five down): off.
+run settings 60 "" "$(key $F12 100)$(downs 7 110)$(key $ENTER 150)$(downs 5 160)$(key $ENTER 190)$(key $F12 200)220 quit\n"
+check_cfg settings bmti994a.cfg "^disk_activity=0" "Video > Show Disk Activity saved to bmti994a.cfg"
+# Menu, Joysticks (six down), Joystick 1, two down from USB Gamepad 1.
+run joysticks 60 "" "$(key $F12 100)$(downs 6 110)$(key $ENTER 140)$(key $ENTER 150)$(downs 2 160)$(key $ENTER 170)$(key $F12 180)200 quit\n"
+check_cfg joysticks bmti994a.cfg "^joy1=gpio1" "Joystick 1 set to GPIO Joystick 1"
+# Caps Lock is the TI's Alpha Lock, kept.
+run alpha 60 "" "$(key $CAPS 100)120 quit\n"
+check_cfg alpha bmti994a.cfg "^alpha_lock=0" "Caps Lock lifts Alpha Lock"
 
-echo "Machine: switching to an STE"
-# Menu, Machine (six down), Machine, two down to the STE. Hatari resets
-# the ST and saves the choice in hatari.cfg.
-run machine 60 "" "$(key $F12 1500)$(downs 6 1510)$(key $ENTER 1540)$(key $ENTER 1550)$(downs 2 1560)$(key $ENTER 1570)$(key $ESC 1580)$(key $ESC 1590)3200 shot ste.ppm\n3201 quit\n"
-check_cfg machine hatari.cfg "^nModelType = 2" "the STE saved in hatari.cfg"
-desktop machine ste
+echo "Joysticks"
+# The stand-in reads columns 0-5, not the joysticks': they mustn't show.
+run joystick 60 "" "100 pad 0 0x1001\n130 shot a.ppm\n131 quit\n"
+colour joystick a $CYAN 100000 "a joystick isn't a key"
 
 echo "Save and load a state"
-# Menu, Save State (two down), slot 1; the pointer moves; menu (it opens on
-# Save State again), Load State (one down), slot 1: the screen is as saved
-# (once the "State saved" note has gone).
-run states 60 "" "1500 shot saved.ppm\n$(key $F12 1510)$(downs 2 1520)$(key $ENTER 1535)$(key $ENTER 1545)1600 mouse 60 40 0\n1601 mouse 60 40 0\n1620 shot moved.ppm\n$(key $F12 1630)$(downs 1 1640)$(key $ENTER 1650)$(key $ENTER 1660)1900 shot loaded.ppm\n1901 quit\n"
-check_log states "Memory state file saved: .*snapshots/state1\.sav" "saved to snapshots/state1.sav"
-check_log states "Memory state file restored" "loaded"
-differ states saved moved
+run states 60 "" "100 shot saved.ppm\n$(key $F12 110)$(downs 2 120)$(key $ENTER 135)$(key $ENTER 145)$(key $F12 200)$(downs 1 210)$(key $ENTER 230)$(key $ENTER 240)500 shot loaded.ppm\n501 quit\n"
+check_log states "state saved" "saved"
+check_log states "state loaded" "loaded"
+[ -s "$OUT/states/snapshots/state1.img" ] && pass "states: snapshots/state1.img" || fail states "no snapshots/state1.img"
 same states saved loaded
 
-echo "A folder as drive C:"
-mkdir -p "$OUT/gemdos/hd/C"
-echo "hello" > "$OUT/gemdos/hd/C/HELLO.TXT"
-cp "$OUT/boot/hatari.cfg" "$OUT/gemdos/hatari.cfg"
-python3 - "$OUT/gemdos/hatari.cfg" "$OUT/gemdos/hd/C" <<'EOF'
+echo "Cartridges"
+mkdir -p "$OUT/cart/cartridges"
+python3 - "$OUT/cart/cartridges" <<'EOF'
 import sys
-cfg, folder = sys.argv[1], sys.argv[2]
-s = open(cfg).read()
-s = s.replace('bUseHardDiskDirectory = FALSE', 'bUseHardDiskDirectory = TRUE')
-lines = [('szHardDiskDirectory = ' + folder) if l.startswith('szHardDiskDirectory =') else l
-         for l in s.split('\n')]
-open(cfg, 'w').write('\n'.join(lines))
+# A cartridge's ROM (TESTC.BIN): the TI's header (>AA) and nothing else.
+rom = bytearray(0x2000)
+rom[0] = 0xAA
+open(sys.argv[1] + '/TESTC.BIN', 'wb').write(rom)
 EOF
-run gemdos 60 "" '1500 shot c.ppm\n1501 quit\n'
-cp "$OUT/boot/a.ppm" "$OUT/gemdos/noc.ppm"
-differ gemdos noc c
-check_log gemdos "GEMDOS HDD emulation, C: <-> " "Hatari's GEMDOS drive C:"
+run cart 60 "" "100 run ./cartridges/TESTC.BIN\n150 shot a.ppm\n151 quit\n"
+check_log cart "made \./cartridges/TEST\.ctg" "TEST.ctg made from TESTC.BIN"
+check_log cart "cartridge \./cartridges/TEST\.ctg" "the cartridge is in"
+check_cfg cart bmti994a.cfg "^cartridge=\./cartridges/TEST\.ctg" "and kept in bmti994a.cfg"
+colour cart a $CYAN 100000 "the TI started again"
+
+echo "No console ROM"
+mkdir -p "$OUT/norom/roms"
+run norom 60 "" "100 shot a.ppm\n101 quit\n" ""
+check_log norom "There is no TI-99/4A console ROM" "says so"
+check_log norom "view 640x460" "on the screen"
 
 echo "Web UI requests"
-run reboot 60 "" '1500 webui reboot\n1560 quit\n'
+run reboot 60 "" '100 webui reboot\n160 quit\n'
 check_log reboot "reboot requested" "reboots"
-run coldstart 60 "" '1500 webui coldstart\n1560 quit\n'
-check_log coldstart "Web UI: restart" "restarts the ST"
-python3 -c "open('$OUT/blank.st','wb').write(bytes(737280))"
-run start 60 "" "1500 run $OUT/blank.st\n1600 quit\n"
-check_log start "Web UI: starting .*blank\.st" "starts a floppy image"
-check_cfg start hatari.cfg "^szDiskAFileName = .*blank\.st" "it is in drive A:"
+run coldstart 60 "" '100 webui coldstart\n160 quit\n'
+check_log coldstart "Web UI: restart" "restarts the TI"
 
 echo "The power key (Pi 400: Fn+F10) shuts down"
-run powerkey 60 "" "$(key $POWER 1500)1560 quit\n"
-check_log powerkey "Shutting down" "the power key while the ST runs"
+run powerkey 60 "" "$(key $POWER 100)160 quit\n"
+check_log powerkey "Shutting down" "the power key while the TI runs"
 check_log powerkey "power off requested" "the power key powers off"
+
+# ---- With Texas Instruments' ROMs ------------------------------------------
+
+if [ -n "${BMTI994A_ROMS:-}" ]; then
+    REAL=$OUT/realroms
+    mkdir -p "$REAL"
+    python3 - "$BMTI994A_ROMS" "$REAL" <<'EOF'
+import os, shutil, sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+for name in os.listdir(src):
+    path = os.path.join(src, name)
+    if name in ('ti99_4a.zip', 'ti99_speech.zip', 'ti99_fdc.zip'):
+        with zipfile.ZipFile(path) as z:
+            for member in z.namelist():
+                if '/' not in member:
+                    open(os.path.join(dst, member), 'wb').write(z.read(member))
+    elif os.path.isfile(path) and not name.endswith('.zip'):
+        shutil.copy(path, dst)
+EOF
+    echo "TI BASIC (the ROMs in $BMTI994A_ROMS)"
+    # The title screen; any key, 1 for TI BASIC; a program that turns the
+    # screen dark red (CALL SCREEN(7)) and plays a tone.
+    run basic 60 "" "300 shot title.ppm\n$(key $A 310)$(key 0x1e 400)500 shot ready.ppm\n$(lines 520 '10 CALL SCREEN(7)' '20 CALL SOUND(1000,440,0)' '30 GOTO 30' RUN)1700 shot run.ppm\n1750 audio\n1751 quit\n" "$REAL"
+    check_log basic "made \./roms/TI-994A\.ctg" "the console's TI-994A.ctg made"
+    colour basic title $CYAN 50000 "the title screen"
+    colour basic ready $CYAN 200000 "TI BASIC"
+    colour basic run $DKRED 200000 "a typed program ran: CALL SCREEN(7)"
+    sound_made basic
+    no_underruns basic
+    every_frame basic
+    # A program typed, the state saved, NEW, the state loaded: the program
+    # is back, and runs.
+    run basicstate 60 "" "$(key $A 310)$(key 0x1e 400)$(lines 520 '10 CALL SCREEN(7)' '20 GOTO 20')$(key $F12 1100)$(downs 2 1110)$(key $ENTER 1125)$(key $ENTER 1135)$(lines 1300 NEW)$(key $F12 1600)$(downs 1 1610)$(key $ENTER 1625)$(key $ENTER 1635)1700 shot loaded.ppm\n$(lines 1750 RUN)2100 shot run.ppm\n2101 quit\n" "$REAL"
+    check_log basicstate "state loaded" "a state saved in TI BASIC loads"
+    colour basicstate loaded $CYAN 200000 "TI BASIC again"
+    colour basicstate run $DKRED 200000 "the program typed before is back, and runs"
+    if grep -q "speech ROM" "$OUT/basic/log.txt"; then
+        check_log basic "Using speech ROM" "the Speech Synthesizer's ROM is good"
+    fi
+    if ls "$REAL" | grep -qi "fdc_dsr\|disk.bin\|ti-disk"; then
+        echo "Disks (the Disk Controller)"
+        mkdir -p "$OUT/disk/disks"
+        python3 - "$OUT/disk/disks/blank.dsk" <<'EOF'
+import sys
+# A blank single sided, single density disk (V9T9: 360 sectors): its
+# volume information block and an empty directory.
+disk = bytearray(360 * 256)
+vib = disk[0:256]
+vib[0:10] = b'BLANK     '
+vib[10:12] = (360).to_bytes(2, 'big')
+vib[12] = 9
+vib[13:16] = b'DSK'
+vib[16] = 0x20
+vib[17], vib[18], vib[19] = 40, 1, 1
+vib[56] = 0x03
+for i in range(56 + 45, 256):
+    vib[i] = 0xFF
+disk[0:256] = vib
+open(sys.argv[1], 'wb').write(disk)
+EOF
+        cp "$OUT/disk/disks/blank.dsk" "$OUT/disk/blank-before.dsk"
+        run disk 60 "dsk1=./disks/blank.dsk" "$(key $A 310)$(key 0x1e 400)$(lines 520 '10 CALL SCREEN(7)' '20 GOTO 20' 'SAVE DSK1.RED')1700 quit\n" "$REAL"
+        check_log disk "disk controller" "the Disk Controller is there"
+        if ! cmp -s "$OUT/disk/disks/blank.dsk" "$OUT/disk/blank-before.dsk" \
+           && grep -aq "RED" "$OUT/disk/disks/blank.dsk"; then
+            pass "disk: SAVE DSK1.RED written back to the card"
+        else
+            fail disk "the disk image wasn't written back"
+        fi
+        mkdir -p "$OUT/disk2/disks"
+        cp "$OUT/disk/disks/blank.dsk" "$OUT/disk2/disks/"
+        run disk2 60 "dsk1=./disks/blank.dsk" "$(key $A 310)$(key 0x1e 400)$(lines 520 'OLD DSK1.RED' RUN)1300 shot run.ppm\n1301 quit\n" "$REAL"
+        colour disk2 run $DKRED 200000 "OLD DSK1.RED loads it back, and it runs"
+    fi
+else
+    echo "(Set BMTI994A_ROMS to a folder with the TI's ROMs to test TI BASIC too.)"
+fi
 
 echo
 if [ $FAILED -eq 0 ]; then

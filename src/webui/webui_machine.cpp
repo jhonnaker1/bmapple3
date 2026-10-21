@@ -3,7 +3,7 @@
 //
 // Modified for BMA800XL: the Atari 800XL's name, settings file and the
 // file types atari800 can start, in place of BMC64's machines.
-// Changed for BMCoco and BMApple2, and for BMAtariST: the Atari ST.
+// Changed for BMCoco, BMApple2 and BMAtariST, and for BMTI994A: the TI-99/4A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -26,19 +26,19 @@
 #include <stdio.h>
 
 // The machine running (src/port/platform.c).
-extern "C" const char *bmatarist_machine_text(void);
+extern "C" const char *bmti994a_machine_text(void);
 
 namespace {
 
-// The floppy images Hatari can start (emu_autostart_interrupt() in
-// src/port/platform.c puts them in drive A: and restarts the ST), zipped
-// or gzipped too.
+// What the TI can start (emu_autostart_interrupt() in src/port/platform.c):
+// cartridges (TI-99/Sim's .ctg, or a cartridge's ROM files), which go in
+// the slot and start the TI again, and disk images, which go in DSK1.
 const char *const kRunTypes[] = {
-    "st", "msa", "dim", "stx", "scp", "zip", "gz", 0,
+    "ctg", "bin", "dsk", "pc99", "hfe", 0,
 };
 
 const WebUiMachine kMachine = {
-    "/hatari.cfg", kRunTypes,
+    "/bmti994a.cfg", kRunTypes,
 };
 
 char Lower(char c) {
@@ -52,7 +52,7 @@ const WebUiMachine *WebUiMachineGet(void) {
 }
 
 const char *WebUiMachineName(void) {
-  return bmatarist_machine_text();
+  return bmti994a_machine_text();
 }
 
 boolean WebUiMachineCanRun(const char *ext) {

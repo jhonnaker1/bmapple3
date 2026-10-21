@@ -10,7 +10,7 @@ build/
 .board
 
 # Release archives
-bmatarist-*.zip
+bmti994a-*.zip
 
 # PC test harness
 tools/hostsim/build/

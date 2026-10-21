@@ -1,5 +1,5 @@
 #
-# Makefile for the BMAtariST kernel image.
+# Makefile for the BMTI994A kernel image.
 #
 # Run ./make_all.sh once first; it builds circle-stdlib and then this.
 # After that "make" rebuilds the kernel image for the board circle-stdlib is
@@ -20,29 +20,23 @@ include third_party/circle-stdlib/Config.mk
 # pick the board's display and sound code.
 include $(CIRCLEHOME)/Config.mk
 
-BMATARIST_VERSION ?= $(shell tools/version.sh --semver)
-BMATARIST_GIT ?= $(shell tools/version.sh --git)
-HATARI := third_party/hatari/src
-ZLIB := third_party/zlib
-# "v2.6.1-579-g90949cfa": the release the submodule is after, and its commit.
-HATARI_VERSION := $(shell git -C third_party/hatari describe --tags 2>/dev/null || echo unknown)
+BMTI994A_VERSION ?= $(shell tools/version.sh --semver)
+BMTI994A_GIT ?= $(shell tools/version.sh --git)
+TI99SIM := third_party/ti99sim
+# The ti99sim commit the submodule is at.
+TI99SIM_VERSION := $(shell git -C third_party/ti99sim rev-parse --short HEAD 2>/dev/null || echo unknown)
 
-include src/port/hatari.mk
+include src/port/ti99sim.mk
 
 BUILD := build
-GEN := $(BUILD)/gen
-HATARI_OBJS := $(addprefix $(BUILD)/hatari/,$(HATARI_CORE_SRCS:.c=.o)) \
-               $(addprefix $(BUILD)/hatari/cpu/,$(HATARI_CPU_SRCS:.c=.o)) \
-               $(addprefix $(GEN)/,$(HATARI_CPUGEN_SRCS:.c=.o) $(HATARI_CPUDEFS_SRC:.c=.o)) \
-               $(addprefix $(BUILD)/hatari/falcon/,$(HATARI_FALCON_SRCS:.c=.o)) \
-               $(addprefix $(BUILD)/hatari/debug/,$(HATARI_DEBUG_SRCS:.c=.o)) \
-               $(addprefix $(BUILD)/zlib/,$(ZLIB_SRCS:.c=.o))
-HATARI_LIB := $(BUILD)/libhatari.a
+TI99SIM_OBJS := $(addprefix $(BUILD)/ti99sim/,$(TI99SIM_CORE_SRCS:.cpp=.o))
+TI99SIM_LIB := $(BUILD)/libti99sim.a
+PORT_CXX_OBJS := $(addprefix $(BUILD)/port/,$(TI99SIM_PORT_CXX_SRCS:.cpp=.o))
 
 OBJS = src/main.o src/kernel.o src/logging.o src/options.o \
-       src/port/platform.o src/port/menu.o src/port/osd.o src/port/posix_extra.o \
+       src/port/platform.o src/port/menu.o src/port/osd.o \
        src/port/fswrap.o \
-       $(addprefix src/port/,$(HATARI_PORT_SRCS:.c=.o)) \
+       $(addprefix src/port/,$(TI99SIM_PORT_SRCS:.c=.o)) $(PORT_CXX_OBJS) \
        src/network.o src/network_time_sync.o \
        src/webui/webui.o src/webui/webui_http.o src/webui/webui_fs.o \
        src/webui/webui_machine.o src/webui/webui_assets.o \
@@ -80,69 +74,34 @@ INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) -I $(CIRCLEHOME)/addon/fatfs
 # See src/port/fswrap.c
 LDFLAGS += --wrap=stat
 
-VERSION_DEFINES = -DBMATARIST_VERSION=\"$(BMATARIST_VERSION)\" \
-                  -DBMATARIST_GIT=\"$(BMATARIST_GIT)\" -DHATARI_GIT=\"$(HATARI_VERSION)\"
+VERSION_DEFINES = -DBMTI994A_VERSION=\"$(BMTI994A_VERSION)\" \
+                  -DBMTI994A_GIT=\"$(BMTI994A_GIT)\" -DTI99SIM_GIT=\"$(TI99SIM_VERSION)\"
 CFLAGS += $(VERSION_DEFINES)
 CPPFLAGS += $(VERSION_DEFINES)
 
-HATARI_INCLUDES = -I src/port -I $(HATARI)/includes -I $(HATARI)/debug -I $(HATARI)/falcon \
-                  -I $(HATARI)/cpu -I $(HATARI)/cpu/softfloat -I $(HATARI) -I $(GEN) -I $(ZLIB)
+src/port/%.o src/port/%.d: CFLAGS += -std=gnu11
 
-# The port's C files include Hatari's headers.
-src/port/%.o src/port/%.d: CFLAGS += $(HATARI_INCLUDES) -std=gnu11 \
-	-include src/port/compat/hatari_prefix.h
-$(addprefix src/port/,$(HATARI_PORT_SRCS:.c=.o) platform.o menu.o): $(GEN)/cputbl.h
+# ti99sim (and the port's C++ files, which use its headers): compiled into
+# build/ so the submodule stays clean, with ti99sim's own options
+# (ti99sim.mk). Static pattern rules: Circle's own %.o: %.cpp (Rules.mk)
+# would otherwise be used for the port's, which are next to their .o's in
+# src/port (make 3.81, macOS's, takes the first rule that matches).
+TI99SIM_FLAGS = $(TI99SIM_CXXFLAGS) -I src/port/compat -I $(TI99SIM)/include -I src/port
 
-# Hatari itself (and zlib): compiled into build/ so the submodules stay
-# clean.
-HATARI_FLAGS = $(HATARI_CFLAGS) $(HATARI_INCLUDES) -include src/port/compat/hatari_prefix.h
-
-# The CPU core's generated sources, as Hatari's build makes them for a
-# cross compile (src/cpu/CMakeLists.txt): build68k and gencpu are built for
-# this computer, with its compiler.
-HOSTCC ?= cc
-
-$(GEN)/build68k: $(HATARI)/cpu/build68k.c $(HATARI)/cpu/writelog.c
-	@mkdir -p $(GEN)
-	@echo "  HOSTCC $@"
-	@$(HOSTCC) -I $(HATARI)/cpu -I $(HATARI)/includes -I src/port -o $@ $^
-
-$(GEN)/cpudefs.c: $(GEN)/build68k $(HATARI)/cpu/table68k
-	@echo "  GEN   $@"
-	@$(GEN)/build68k < $(HATARI)/cpu/table68k > $@
-
-$(GEN)/gencpu: $(GEN)/cpudefs.c $(HATARI)/cpu/gencpu.c $(HATARI)/cpu/readcpu.c
-	@echo "  HOSTCC $@"
-	@$(HOSTCC) -I $(HATARI)/cpu -I $(HATARI)/includes -I src/port -o $@ $^
-
-$(GEN)/cpustbl.c: $(GEN)/gencpu
-	@echo "  GEN   $(GEN)/cpuemu_*.c"
-	@cd $(GEN) && ./gencpu > /dev/null
-
-$(addprefix $(GEN)/,$(filter-out cpustbl.c,$(HATARI_CPUGEN_SRCS))) $(GEN)/cputbl.h: $(GEN)/cpustbl.c
-
-# A static pattern rule: Circle's own %.o: %.c (Rules.mk) would otherwise be
-# used for these, which are .c files next to their .o (make 3.81, macOS's,
-# takes the first rule that matches).
-HATARI_GEN_OBJS := $(addprefix $(GEN)/,$(HATARI_CPUGEN_SRCS:.c=.o) $(HATARI_CPUDEFS_SRC:.c=.o))
-$(HATARI_GEN_OBJS): $(GEN)/%.o: $(GEN)/%.c
-	@echo "  CC    $<"
-	@$(CC) $(CFLAGS) $(HATARI_FLAGS) -c -o $@ $<
-
-$(BUILD)/hatari/%.o: $(HATARI)/%.c $(GEN)/cputbl.h
+$(TI99SIM_OBJS): $(BUILD)/ti99sim/%.o: $(TI99SIM)/src/core/%.cpp
 	@mkdir -p $(dir $@)
-	@echo "  CC    $<"
-	@$(CC) $(CFLAGS) $(HATARI_FLAGS) -c -o $@ $<
+	@echo "  CPP   $<"
+	@$(CPP) $(CPPFLAGS) $(TI99SIM_FLAGS) -c -o $@ $<
 
-$(BUILD)/zlib/%.o: $(ZLIB)/%.c
+$(PORT_CXX_OBJS): $(BUILD)/port/%.o: src/port/%.cpp src/port/bmti994a.h src/port/ti_machine.h
 	@mkdir -p $(dir $@)
-	@echo "  CC    $<"
-	@$(CC) $(CFLAGS) $(ZLIB_CFLAGS) -c -o $@ $<
+	@echo "  CPP   $<"
+	@$(CPP) $(CPPFLAGS) $(TI99SIM_FLAGS) -c -o $@ $<
 
-$(HATARI_LIB): $(HATARI_OBJS)
+$(TI99SIM_LIB): $(TI99SIM_OBJS)
 	@echo "  AR    $@"
 	@rm -f $@
-	@$(AR) cr $@ $(HATARI_OBJS)
+	@$(AR) cr $@ $(TI99SIM_OBJS)
 
 # The web UI's pages are compiled in. Regenerate them when they change.
 WEBUI_ASSETS = $(shell find src/webui/assets -type f)
@@ -150,7 +109,7 @@ src/webui/webui_assets.c: $(WEBUI_ASSETS) tools/gen_webui_assets.py
 	@echo "  GEN   $@"
 	@python3 tools/gen_webui_assets.py
 
-$(TARGET).img: $(HATARI_LIB)
+$(TARGET).img: $(TI99SIM_LIB)
 
 ifneq ($(filter 4 5,$(RASPPI)),)
 VIDEOCORE_LIBS :=
@@ -164,7 +123,7 @@ VIDEOCORE_LIBS := \
 	$(CIRCLEHOME)/addon/linux/liblinuxemu.a
 endif
 
-LIBS := $(HATARI_LIB) \
+LIBS := $(TI99SIM_LIB) \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libm.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libc.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libcirclenewlib.a \

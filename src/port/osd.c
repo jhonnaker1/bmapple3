@@ -1,12 +1,12 @@
 /*
- * osd.c - BMAtariST's on-screen display: menus, file browser, text entry.
+ * osd.c - BMTI994A's on-screen display: menus, file browser, text entry.
  *
- * From BMCoco and BMApple2. Text is drawn with Hatari's own settings
- * dialog font (gui-sdl/font10x16.h, the Atari ST's character set), each
- * character 10x16 pixels in a 640x460 area: 64 columns by 28 rows, black on
- * white like GEM's dialogs.
+ * From BMCoco, BMApple2 and BMAtariST. Text is drawn in the style of the
+ * TI-99/4A's (font_ti.h), each 8x8 character doubled to 16x20 pixels in a
+ * 640x460 area: 40 columns by 23 rows, like the TI's text mode, black on
+ * TI BASIC's cyan.
  *
- * This file is part of BMAtariST, a bare metal Atari ST emulator for
+ * This file is part of BMTI994A, a bare metal TI-99/4A emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -19,25 +19,22 @@
 #include <sys/stat.h>
 
 #include "../host.h"
-#include "bmatarist.h"
+#include "bmti994a.h"
 #include "osd.h"
 
 #define OSD_W 640
 #define OSD_H 460
-#define CELL_W 10
-#define CELL_H 16
+#define CELL_W 16
+#define CELL_H 20
 
-/* Hatari's 10x16 font: an X bitmap, 16 characters across and 16 down,
-   the leftmost pixel of each byte in bit 0. */
-typedef uint8_t Uint8;
-#include "gui-sdl/font10x16.h"
+#include "font_ti.h"
 
-/* RGB565 colours: GEM's black on white, the selection inverted. The names
-   are what each colour is used for. */
-#define C_BLACK   0xffff  /* the background */
-#define C_GREEN   0x0000  /* text */
-#define C_DKGREEN 0x7bef  /* grey: labels and hints */
-#define C_ORANGE  0x0000  /* the selection's bar (its text is C_BLACK) */
+/* RGB565 colours: black on TI BASIC's cyan, the TI's dark blue for the
+   selection and the title. */
+#define C_BG      0x475e  /* cyan: the background */
+#define C_TEXT    0x0000  /* black: text */
+#define C_DIM     0x29f1  /* dark blue: labels and hints */
+#define C_BAR     0x29f1  /* the selection's bar (its text is C_BG) */
 #define C_RED     0xf800
 #define C_DKRED   0x7800  /* the disk light, off */
 
@@ -53,24 +50,28 @@ static void flush_input(void);
 
 static uint16_t *osd_fb(int *pitch)
 {
-	return bmatarist_framebuffer(pitch);
+	return bmti994a_framebuffer(pitch);
 }
 
-/* A glyph from Hatari's font. */
+/* A glyph, each pixel drawn 2x2, in columns 1-5 of its 8 and with 2
+   blank lines above and 4 below. */
 static void draw_char_at(uint16_t *fb, int pitch, int x, int y, unsigned char c,
                          uint16_t fg, uint16_t bg)
 {
-	int row, col, gx, gy;
-	if (c >= 0x80 || c < 0x20)
+	const uint8_t *glyph;
+	int row, col;
+	if (c >= 0x7f || c < 0x20)
 		c = '?';
-	gx = (c % 16) * CELL_W;
-	gy = (c / 16) * CELL_H;
+	glyph = font_ti[c - 0x20];
 	for (row = 0; row < CELL_H; row++) {
 		uint16_t *p = fb + (y + row) * pitch + x;
-		const uint8_t *line = font10x16_bits + (gy + row) * (font10x16_width / 8);
-		for (col = 0; col < CELL_W; col++) {
-			int bit = gx + col;
-			p[col] = (line[bit >> 3] & (1 << (bit & 7))) ? fg : bg;
+		int font_row = (row - 2) / 2;
+		unsigned bits = row >= 2 && font_row < 7 ? glyph[font_row] : 0;
+		for (col = 0; col < 8; col++) {
+			uint16_t colour = col >= 1 && col <= 5 && (bits & (0x10 >> (col - 1))) ? fg : bg;
+			p[0] = colour;
+			p[1] = colour;
+			p += 2;
 		}
 	}
 }
@@ -99,7 +100,7 @@ static void clear_screen(void)
 {
 	int row;
 	for (row = 0; row < OSD_ROWS; row++)
-		fill_row(row, C_BLACK);
+		fill_row(row, C_BG);
 }
 
 /* Text of at most WIDTH characters, cut with "..." if longer. */
@@ -127,10 +128,10 @@ static void put_centred(int row, const char *text, uint16_t fg, uint16_t bg)
 static void draw_frame(const char *title, const char *hint)
 {
 	clear_screen();
-	fill_row(0, C_GREEN);
-	put_centred(0, title, C_BLACK, C_GREEN);
+	fill_row(0, C_BAR);
+	put_centred(0, title, C_BG, C_BAR);
 	if (hint != NULL)
-		put_centred(OSD_ROWS - 1, hint, C_DKGREEN, C_BLACK);
+		put_centred(OSD_ROWS - 1, hint, C_DIM, C_BG);
 }
 
 /* ---- Opening and closing ------------------------------------------------------ */
@@ -143,7 +144,7 @@ void osd_open(void)
 	closing = FALSE;
 	flush_input();
 	clear_screen();
-	bmatarist_osd_view(TRUE);
+	bmti994a_osd_view(TRUE);
 }
 
 void osd_close(void)
@@ -154,7 +155,7 @@ void osd_close(void)
 	closing = FALSE;
 	flush_input();
 	clear_screen();
-	bmatarist_osd_view(FALSE);
+	bmti994a_osd_view(FALSE);
 }
 
 int osd_is_open(void)
@@ -316,7 +317,7 @@ static int poll_input(int pads)
 	int usage, pressed, key;
 	double now = host_time();
 
-	if (bmatarist_pending_requests()) {
+	if (bmti994a_pending_requests()) {
 		closing = TRUE;
 		return OSD_KEY_MENU;
 	}
@@ -328,7 +329,7 @@ static int poll_input(int pads)
 		}
 		if (usage == USAGE_POWER) {
 			/* Shut Down, as during play (platform.c). */
-			bmatarist_request_power(1);
+			bmti994a_request_power(1);
 			closing = TRUE;
 			return OSD_KEY_MENU;
 		}
@@ -375,7 +376,7 @@ int osd_poll_key(int pads)
 	key = poll_input(pads);
 	if (key == OSD_KEY_NONE) {
 		/* Waits for the next display refresh. */
-		bmatarist_idle();
+		bmti994a_idle();
 		host_video_present(TRUE);
 		if (!pads)
 			flush_pads();
@@ -406,12 +407,12 @@ static void draw_item(int row, const struct osd_item *item, int highlight)
 {
 	char line[OSD_COLS + 1], text[OSD_COLS + 1], value[OSD_COLS + 1];
 	int text_width, value_len = 0, col = 1;
-	uint16_t fg = item->flags & OSD_ITEM_LABEL ? C_DKGREEN : C_GREEN;
-	uint16_t bg = C_BLACK;
+	uint16_t fg = item->flags & OSD_ITEM_LABEL ? C_DIM : C_TEXT;
+	uint16_t bg = C_BG;
 
 	if (highlight) {
-		fg = C_BLACK;
-		bg = C_ORANGE;
+		fg = C_BG;
+		bg = C_BAR;
 	}
 	memset(line, ' ', OSD_COLS);
 	line[OSD_COLS] = '\0';
@@ -466,9 +467,9 @@ int osd_menu(const char *title, const struct osd_item *items, int n, int *select
 		for (i = 0; i < LIST_ROWS && top + i < n; i++)
 			draw_item(LIST_TOP + i, &items[top + i], top + i == sel);
 		if (top > 0)
-			put_text(OSD_COLS - 1, LIST_TOP - 1, "^", C_DKGREEN, C_BLACK);
+			put_text(OSD_COLS - 1, LIST_TOP - 1, "^", C_DIM, C_BG);
 		if (top + LIST_ROWS < n)
-			put_text(OSD_COLS - 1, LIST_TOP + LIST_ROWS, "v", C_DKGREEN, C_BLACK);
+			put_text(OSD_COLS - 1, LIST_TOP + LIST_ROWS, "v", C_DIM, C_BG);
 
 		key = osd_read_key();
 		switch (key) {
@@ -565,7 +566,7 @@ int osd_edit(const char *title, char *text, size_t size, int secret)
 			shown = buf + len - (OSD_COLS - 4);
 		draw_frame(title, "Enter: OK   Esc: cancel");
 		snprintf(line, sizeof(line), "%s_", shown);
-		put_text(2, 5, line, C_GREEN, C_BLACK);
+		put_text(2, 5, line, C_TEXT, C_BG);
 
 		key = osd_read_key();
 		if (key == OSD_KEY_ENTER) {
@@ -603,7 +604,7 @@ static int draw_wrapped(int row, int max_rows, const char *text, uint16_t fg)
 			len = cut > 0 ? cut : width;
 		}
 		snprintf(line, sizeof(line), "%.*s", len, text);
-		put_text(1, row + drawn, line, fg, C_BLACK);
+		put_text(1, row + drawn, line, fg, C_BG);
 		drawn++;
 		text += len;
 		if (*text == ' ' || *text == '\n')
@@ -617,8 +618,8 @@ void osd_message(const char *text, int wait)
 	int was_open = is_open;
 	if (!was_open)
 		osd_open();
-	draw_frame("BMAtariST", wait ? "Press any key" : NULL);
-	draw_wrapped(5, OSD_ROWS - 7, text, C_GREEN);
+	draw_frame("BMTI994A", wait ? "Press any key" : NULL);
+	draw_wrapped(5, OSD_ROWS - 7, text, C_TEXT);
 	if (wait) {
 		osd_read_key();
 	} else {
@@ -633,7 +634,7 @@ void osd_message(const char *text, int wait)
 void osd_show_text(const char *title, const char *text, const char *hint)
 {
 	draw_frame(title, hint);
-	draw_wrapped(LIST_TOP, LIST_ROWS, text, C_GREEN);
+	draw_wrapped(LIST_TOP, LIST_ROWS, text, C_TEXT);
 }
 
 void osd_info(const char *title, const char *text)
@@ -895,11 +896,11 @@ int osd_draw_notification(uint16_t *fb, int pitch_px, int w, int h)
 	y = h - CELL_H - 4;
 	if (x < 0 || y < 0)
 		return FALSE;
-	draw_char_at(fb, pitch_px, x, y, ' ', C_BLACK, C_GREEN);
+	draw_char_at(fb, pitch_px, x, y, ' ', C_BG, C_TEXT);
 	for (i = 0; i < len - 2; i++)
 		draw_char_at(fb, pitch_px, x + (i + 1) * CELL_W, y,
-		             (unsigned char) notify_text[i], C_BLACK, C_GREEN);
-	draw_char_at(fb, pitch_px, x + (len - 1) * CELL_W, y, ' ', C_BLACK, C_GREEN);
+		             (unsigned char) notify_text[i], C_BG, C_TEXT);
+	draw_char_at(fb, pitch_px, x + (len - 1) * CELL_W, y, ' ', C_BG, C_TEXT);
 	return TRUE;
 }
 
@@ -912,13 +913,13 @@ void osd_draw_disk_status(uint16_t *fb, int pitch_px, int w, int h,
 	uint16_t lamp = light ? C_RED : C_DKRED;
 	if (y < 0 || x + (len + 3) * CELL_W > w)
 		return;
-	draw_char_at(fb, pitch_px, x, y, ' ', C_BLACK, C_BLACK);
+	draw_char_at(fb, pitch_px, x, y, ' ', C_BG, C_BG);
 	for (row = 4; row < CELL_H - 4; row++)
 		for (col = 2; col < CELL_W - 2; col++)
 			fb[(y + row) * pitch_px + x + col] = lamp;
-	draw_char_at(fb, pitch_px, x + CELL_W, y, ' ', C_BLACK, C_BLACK);
+	draw_char_at(fb, pitch_px, x + CELL_W, y, ' ', C_BG, C_BG);
 	for (i = 0; i < len; i++)
 		draw_char_at(fb, pitch_px, x + (i + 2) * CELL_W, y, (unsigned char) text[i],
-		             error ? C_RED : C_GREEN, C_BLACK);
-	draw_char_at(fb, pitch_px, x + (len + 2) * CELL_W, y, ' ', C_BLACK, C_BLACK);
+		             error ? C_RED : C_TEXT, C_BG);
+	draw_char_at(fb, pitch_px, x + (len + 2) * CELL_W, y, ' ', C_BG, C_BG);
 }

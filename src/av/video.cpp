@@ -3,7 +3,7 @@
 //
 // See video.h for what this is and the sources it follows.
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
+// This file is part of BMTI994A, a bare metal TI-99/4A emulator for
 // the Raspberry Pi. See LICENSE for licensing details.
 //
 
@@ -134,7 +134,7 @@ bool Pi4Video::Initialize(bool crt, bool smooth, bool curvature, Driver driver) 
   m_bFiltered = crt || smooth;
   bool ok;
   if (!m_bFiltered) {
-    // Sharp pixels: RGB565, what KEGS draws (so lines are copied as
+    // Sharp pixels: RGB565, what the emulator draws (so lines are copied as
     // they are), the size of the display; 32-bit is the fall back if the
     // firmware refuses it.
     static const unsigned depths[] = {16, 32};
@@ -189,7 +189,7 @@ bool Pi4Video::Initialize(bool crt, bool smooth, bool curvature, Driver driver) 
     } else {
       // Sharp and smooth are scaled by the HVS; the CRT shader is drawn by
       // the ARM at up to 1080 lines and scaled the rest of the way.
-      CLogger::Get()->Write(FromVideo, LogNotice, "Picture by BMAtariST's display lists on the HVS");
+      CLogger::Get()->Write(FromVideo, LogNotice, "Picture by BMTI994A's display lists on the HVS");
     }
   }
   FlushStartupLog();

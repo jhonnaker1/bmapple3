@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BMAtariST Live</title>
+<title>BMTI994A Live</title>
 <style>
   :root {
     --bg: #101010;
@@ -84,25 +84,26 @@
 </style>
 </head>
 <body>
-<h1>BMATARIST <span>live in the host simulator</span></h1>
+<h1>BMTI994A <span>live in the host simulator</span></h1>
 <div id="screen-wrap" tabindex="0">
   <canvas id="screen" width="640" height="240"></canvas>
   <div id="click">Click here to start (keyboard and sound)</div>
 </div>
 <div id="bar">
   <button data-key="69">Menu (F12)</button>
-  <button data-key="68">Help (F11)</button>
-  <button data-key="77">Undo (End)</button>
-  <button data-key="41">Esc</button>
+  <button data-key="67">QUIT (F10)</button>
+  <button data-key="61">CLEAR (F4)</button>
+  <button data-key="41">BACK (Esc)</button>
+  <button data-key="57">Alpha Lock</button>
   <button id="sound">Sound: off</button>
 </div>
 <div id="status">Connecting...</div>
-<div id="help">Type straight into the screen once it has focus: the keys go to the ST where they are on its keyboard (F11 is Help, End is Undo). F12 opens the menu: floppy and hard disks, saved states, the machine and TOS. Click the screen to use the mouse as the ST's (Esc lets it go). A gamepad works as the joystick (A fire, X Space, Y Return, Home menu).</div>
+<div id="help">Type straight into the screen once it has focus: Alt is the TI's Fctn, Caps Lock its Alpha Lock, the arrows move the cursor, F1 to F9 are Fctn 1 to 9 (Fctn 4 is CLEAR) and F10 is QUIT. F12 opens the menu: the cartridge, disks, saved states, the console and the joysticks. A gamepad works as joystick 1 (A fire, X Space, Y Enter, Home menu).</div>
 
 <script>
 "use strict";
 
-// KeyboardEvent.code to USB HID usage, which BMAtariST takes.
+// KeyboardEvent.code to USB HID usage, which BMTI994A takes.
 const USAGE = {
   Enter: 0x28, Escape: 0x29, Backspace: 0x2a, Tab: 0x2b, Space: 0x2c,
   Minus: 0x2d, Equal: 0x2e, BracketLeft: 0x2f, BracketRight: 0x30,
@@ -166,39 +167,8 @@ document.querySelectorAll("button[data-key]").forEach((b) => {
 });
 
 // ---- Mouse ----
-// Clicking the screen captures the mouse (Esc lets it go): its movements
-// are the ST mouse's, sent at most once a frame.
-let mouseDx = 0, mouseDy = 0, mouseButtons = 0, mouseDirty = false;
-const locked = () => document.pointerLockElement === canvas;
-canvas.addEventListener("click", () => {
-  if (!locked()) canvas.requestPointerLock();
-});
-document.addEventListener("pointerlockchange", () => {
-  if (!locked() && mouseButtons) { mouseButtons = 0; mouseDirty = true; }
-  statusEl.dataset.mouse = locked() ? "1" : "";
-});
-canvas.addEventListener("mousemove", (e) => {
-  if (!locked()) return;
-  mouseDx += e.movementX;
-  mouseDy += e.movementY;
-  mouseDirty = true;
-});
-function mouseButton(e, down) {
-  if (!locked()) return;
-  const bit = e.button === 0 ? 1 : e.button === 2 ? 2 : 4;
-  mouseButtons = down ? mouseButtons | bit : mouseButtons & ~bit;
-  mouseDirty = true;
-}
-canvas.addEventListener("mousedown", (e) => mouseButton(e, true));
-canvas.addEventListener("mouseup", (e) => mouseButton(e, false));
+// The TI has no mouse: the right button's menu is all that's stopped.
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-function sendMouse() {
-  if (!mouseDirty) return;
-  send(`/mouse?x=${Math.round(mouseDx)}&y=${Math.round(mouseDy)}&b=${mouseButtons}`);
-  mouseDx = mouseDy = 0;
-  mouseDirty = false;
-}
-setInterval(sendMouse, 16);
 
 // ---- Sound ----
 let audioCtx = null;

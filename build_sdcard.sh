@@ -109,7 +109,7 @@ then
     fi
 fi
 
-# The PC tests (tools/hostsim, with EmuTOS).
+# The PC tests (tools/hostsim, with its stand-in console ROM).
 if [ "$SKIP_TESTS" -eq 0 ]
 then
     echo "=============================================================="
@@ -154,17 +154,13 @@ folder_readme() {
     mkdir -p "$STAGING_DIR/$1"
     printf '%s\r\n' "$2" > "$STAGING_DIR/$1/README.txt"
 }
-folder_readme disks    "Floppy disk images: .st .msa .dim .stx .scp, also zipped or gzipped (insert them from the menu, F12, Floppy Disks, or start one from the web UI)"
+folder_readme cartridges "Cartridges: TI-99/Sim .ctg files, or ROM files (name-C.bin, with name-G.bin and name-D.bin if the cartridge has them). Insert them from the menu (F12, Cartridge) or start one from the web UI."
+folder_readme disks    "Disk images for DSK1 to DSK3: .dsk (V9T9 or PC99), .hfe (menu, F12, Disks, or start one from the web UI). They need the Disk Controller's ROM in roms."
 folder_readme snapshots "Saved states (menu, F12, Save State and Load State)"
-folder_readme hd       "Hard disks: a folder here can be the ST's drive C: (menu, F12, Hard Disks, Folder as a Drive), and ACSI or IDE hard disk images go here too"
-# EmuTOS, so the card starts with nothing added; the user's own TOS images
-# go in the same folder.
-if ! "$SRC_DIR/make_emutos.sh" "$STAGING_DIR"
-then
-    echo "EmuTOS could not be fetched (it is cached once it has been)." >&2
-    exit 1
-fi
-cp "$SRC_DIR/docs/TOS.txt" "$STAGING_DIR/tos/TOS.txt"
+# The ROMs: Texas Instruments' are copyrighted, so the user copies them
+# here (docs/ROMS.txt says which).
+mkdir -p "$STAGING_DIR/roms"
+cp "$SRC_DIR/docs/ROMS.txt" "$STAGING_DIR/roms/README.txt"
 
 for board in "${BOARDS[@]}"
 do
@@ -176,9 +172,9 @@ do
     then
         if [ "$board" = "pi4" ] || [ "$board" = "pi5" ]
         then
-            export BMATARIST_AARCH=64
+            export BMTI994A_AARCH=64
         else
-            export BMATARIST_AARCH=32
+            export BMTI994A_AARCH=32
         fi
         source "$SRC_DIR/get_gnu_toolchain.sh"
         make -j"$(nproc)"

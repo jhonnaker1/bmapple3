@@ -12,12 +12,12 @@
 // them. The GPU sees them as red in the low byte, but every channel is
 // treated alike, so they come out in the order they went in.
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
+// This file is part of BMTI994A, a bare metal TI-99/4A emulator for
 // the Raspberry Pi. See LICENSE for licensing details.
 //
 
-#ifndef BMATARIST_V3D_CRT_H_
-#define BMATARIST_V3D_CRT_H_
+#ifndef BMTI994A_V3D_CRT_H_
+#define BMTI994A_V3D_CRT_H_
 
 #include "draw.h"
 

@@ -1,73 +1,57 @@
 /*
- * platform.c - Hatari platform layer for BMAtariST.
+ * platform.c - ti99sim's platform layer for BMTI994A.
  *
- * Does what Hatari's front ends (src/sdl/main_sdl.c, src/retro/main_retro.c)
- * do, on top of the Circle kernel services in src/host.h: starts Hatari,
- * runs its CPU a frame (one ST VBL) at a time, copies its picture to the
- * display, and keeps its floppy images written back to the SD card. The
- * keyboard, mouse and gamepads are read in gui_event.c, the joysticks in
- * joy_ui.c, the sound is in audio.c, the picture in screen.c, the menu in
- * menu.c and osd.c.
+ * Does what ti99sim's SDL front end (src/sdl/main.cpp and ti994a-sdl.cpp)
+ * does, on top of the Circle kernel services in src/host.h: builds the TI
+ * from the ROMs on the card, runs it a frame (one TMS9918A retrace) at a
+ * time, copies its picture to the display, plays its sound, and keeps its
+ * disk images written back to the SD card. The TI itself is machine.cpp;
+ * the keyboard is keymap.cpp, the joysticks input.c, the sound audio.c, the
+ * picture screen.c, the menu menu.c and osd.c.
  *
- * Frames: Hatari's CPU core stops at each VBL (timing.c, as in its libretro
- * core); when the display refreshes at (close to) the ST's rate (50 Hz PAL,
- * 60 Hz NTSC, 71 Hz on the monochrome monitor) each frame is shown on its
- * own display refresh, so scrolling is perfectly smooth; otherwise a timer
- * keeps the pace.
+ * Frames: when the display refreshes at (close to) the TI's rate (59.94 Hz
+ * for an American TI, 50 Hz for a European one), each frame is shown on
+ * its own display refresh, so scrolling is perfectly smooth; otherwise a
+ * timer keeps the pace. On the Pi 4 and 5 the display is set to the TI's
+ * rate.
  *
- * Settings: Hatari's own (machine, TOS, memory, disks, joysticks...) are
- * kept in hatari.cfg in the card's root, which Hatari reads and writes
- * itself; BMAtariST's (video, sound volume, network) in bmatarist.cfg.
+ * Settings: the TI's (console, TV standard, peripherals, cartridge, disks,
+ * joysticks) and BMTI994A's (video, sound volume, network) are kept in
+ * bmti994a.cfg in the card's root.
  *
- * This file is part of BMAtariST, a bare metal Atari ST emulator for the
+ * This file is part of BMTI994A, a bare metal TI-99/4A emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
-#include "main.h"
-#include "configuration.h"
-#include "change.h"
-#include "clocks_timings.h"
-#include "dialog.h"
-#include "file.h"
-#include "floppy.h"
-#include "floppies/dim.h"
-#include "floppies/msa.h"
-#include "floppies/st.h"
-#include "m68000.h"
-#include "reset.h"
-#include "screen.h"
-#include "sound.h"
-#include "tos.h"
-#include "video.h"
-#include "hatari-glue.h"
-#include "newcpu.h"
-
 #include <ctype.h>
-#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "../host.h"
-#include "bmatarist.h"
+#include "bmti994a.h"
 #include "osd.h"
+#include "ti_machine.h"
 
 /* ---- Settings ---------------------------------------------------------------- */
 
-const char *bmatarist_sd_root(void)
+const char *bmti994a_sd_root(void)
 {
 	return host_option("root", "/");
 }
 
-void bmatarist_card_path(char *path, unsigned size, const char *dir, const char *name)
+void bmti994a_card_path(char *path, unsigned size, const char *dir, const char *name)
 {
-	const char *root = bmatarist_sd_root();
+	const char *root = bmti994a_sd_root();
 	size_t len = strlen(root);
 	snprintf(path, size, "%s%s%s%s%s", root, len > 0 && root[len - 1] == '/' ? "" : "/",
 	         dir, dir[0] ? "/" : "", name);
 }
 
-static int option_on(const char *name, int default_value)
+int bmti994a_setting_on(const char *name, int default_value)
 {
 	const char *value = host_option(name, NULL);
 	if (value == NULL || *value == '\0')
@@ -76,7 +60,11 @@ static int option_on(const char *name, int default_value)
 	    || strcmp(value, "yes") == 0 || strcmp(value, "true") == 0;
 }
 
-static char hatari_cfg[256];
+void bmti994a_save_setting(const char *name, const char *value)
+{
+	if (!host_option_set(name, value) || !host_options_save())
+		printf("BMTI994A: cannot save %s= in bmti994a.cfg\n", name);
+}
 
 /* ---- Video ------------------------------------------------------------------- */
 
@@ -84,11 +72,11 @@ static uint16_t *fb_pixels;
 static int fb_pitch_px;
 static int osd_view;
 
-static double refresh_rate = 50.0;
+static double refresh_rate = 60.0;
 static int vsync_lock;
-static double machine_rate;     /* the ST's frame rate the mode was set for */
+static double machine_rate;     /* the TI's frame rate the mode was set for */
 
-uint16_t *bmatarist_framebuffer(int *pitch_px)
+uint16_t *bmti994a_framebuffer(int *pitch_px)
 {
 	*pitch_px = fb_pitch_px;
 	return fb_pixels;
@@ -102,34 +90,28 @@ static void apply_view(void)
 		host_video_set_view(0, 0, 640, 460, 640.0 / 460.0);
 		return;
 	}
-	bmatarist_screen_view(&w, &h, &aspect);
+	bmti994a_screen_view(&w, &h, &aspect);
 	host_video_set_view(0, 0, w, h, aspect * host_option_double("aspect", 1.0));
 }
 
-void bmatarist_osd_view(int on)
+void bmti994a_osd_view(int on)
 {
 	osd_view = on;
 	apply_view();
 	if (!on)
-		bmatarist_screen_copy(TRUE);
+		bmti994a_screen_copy(TRUE);
 }
 
 static void clear_framebuffer(void)
 {
 	int y;
-	for (y = 0; y < BMATARIST_FB_H; y++)
-		memset(fb_pixels + y * fb_pitch_px, 0, BMATARIST_FB_W * 2);
+	for (y = 0; y < BMTI994A_FB_H; y++)
+		memset(fb_pixels + y * fb_pitch_px, 0, BMTI994A_FB_W * 2);
 }
 
-/* The ST's frame rate: 50.05 Hz (PAL), 60.04 Hz (NTSC) or 71.2 Hz (the
-   monochrome monitor), a little different on each machine (Hatari's
-   clocks_timings.c). */
-static double st_rate(void)
+static double ti_rate(void)
 {
-	uint32_t vbl = ClocksTimings_GetVBLPerSec(ConfigureParams.System.nMachineType,
-	                                          nScreenRefreshRate);
-	double rate = (double) vbl / (1 << CLOCKS_TIMINGS_SHIFT_VBL);
-	return rate > 20.0 && rate < 100.0 ? rate : 50.0;
+	return ti_running() ? ti_frame_rate() : (bmti994a_setting_on("pal", FALSE) ? 50.0 : 59.94);
 }
 
 static void measure_refresh_rate(void)
@@ -145,13 +127,13 @@ static void measure_refresh_rate(void)
 	rate = COUNT / (host_time() - start);
 	if (rate > 20.0 && rate < 250.0)
 		refresh_rate = rate;
-	printf("BMAtariST: display refresh rate %.3f Hz\n", refresh_rate);
+	printf("BMTI994A: display refresh rate %.3f Hz\n", refresh_rate);
 }
 
 static void update_sync_mode(void)
 {
 	const char *mode = host_option("vsync", "auto");
-	double rate = st_rate();
+	double rate = ti_rate();
 	if (strcmp(mode, "off") == 0 || strcmp(mode, "0") == 0)
 		vsync_lock = FALSE;
 	else if (strcmp(mode, "on") == 0 || strcmp(mode, "1") == 0)
@@ -160,16 +142,15 @@ static void update_sync_mode(void)
 		double ratio = refresh_rate / rate;
 		vsync_lock = ratio > 0.98 && ratio < 1.02;
 	}
-	printf("BMAtariST: display %.2f Hz, ST %.2f Hz, %s\n", refresh_rate, rate,
+	printf("BMTI994A: display %.2f Hz, TI %.2f Hz, %s\n", refresh_rate, rate,
 	       vsync_lock ? "synchronised to the display" : "timer paced");
 }
 
 /* Where the host can set the video mode (the Pi 4 and 5), the display is
-   set to the ST's rate, and timed again, whenever that changes (PAL, NTSC
-   or the monochrome monitor). */
+   set to the TI's rate, and timed again, whenever that changes. */
 static void match_display_rate(void)
 {
-	double rate = st_rate();
+	double rate = ti_rate();
 	if (rate == machine_rate)
 		return;
 	machine_rate = rate;
@@ -178,49 +159,139 @@ static void match_display_rate(void)
 	update_sync_mode();
 }
 
-double bmatarist_refresh_rate(void)
+double bmti994a_refresh_rate(void)
 {
 	return refresh_rate;
 }
 
-int bmatarist_vsync_locked(void)
+int bmti994a_vsync_locked(void)
 {
 	return vsync_lock;
 }
 
-void bmatarist_video_settings_changed(void)
+void bmti994a_video_settings_changed(void)
 {
 	if (fb_pixels == NULL)
 		return;
 	update_sync_mode();
 	clear_framebuffer();
 	apply_view();
+	bmti994a_screen_copy(TRUE);
 }
 
-void bmatarist_display_mode_changed(void)
+void bmti994a_display_mode_changed(void)
 {
 	machine_rate = 0.0;
 	match_display_rate();
-	bmatarist_sound_open();
+	bmti994a_sound_open();
 	apply_view();
 }
 
 /* ---- Machine ------------------------------------------------------------- */
 
-/* "Atari STE", for the web UI and the menu. */
-const char *bmatarist_machine_text(void)
+const char *bmti994a_machine_text(void)
 {
-	static const char *const names[] = {
-		"Atari ST", "Mega ST", "Atari STE", "Mega STE", "Atari TT", "Falcon 030"
-	};
-	return names[ConfigureParams.System.nMachineType % 6];
+	return ti_rate() == 50.0 ? "TI-99/4A (PAL)" : "TI-99/4A (NTSC)";
+}
+
+static char error_text[160];
+
+/* The TI, as bmti994a.cfg has it: the console, the TV standard, the
+   peripherals whose ROMs are there, the cartridge and the disks. */
+static int start_machine(void)
+{
+	struct ti_settings s;
+	const char *console = bmti994a_default_console();
+	const char *cart;
+	int d;
+	if (console == NULL) {
+		snprintf(error_text, sizeof error_text,
+		         "There is no TI-99/4A console ROM in the roms folder (see roms/README.txt)");
+		return -1;
+	}
+	for (d = 0; d < TI_DRIVES; d++) {
+		char name[16];
+		const char *path;
+		snprintf(name, sizeof name, "dsk%d", d + 1);
+		path = host_option(name, "");
+		if (path[0] != '\0' && ti_disk_insert(d, path) != 0)
+			printf("BMTI994A: %s=%s isn't there\n", name, path);
+	}
+	cart = host_option("cartridge", "");
+	s.console = console;
+	s.pal = bmti994a_setting_on("pal", FALSE);
+	s.speech = bmti994a_setting_on("speech", TRUE) && bmti994a_have_speech_rom();
+	s.disk = bmti994a_setting_on("disk_controller", TRUE) && bmti994a_have_disk_rom();
+	s.sound_rate = bmti994a_setting_on("sound", TRUE) ? bmti994a_sound_rate() : 0;
+	if (ti_start(&s) != 0) {
+		snprintf(error_text, sizeof error_text, "The console ROM %s can't be used", console);
+		return -1;
+	}
+	ti_set_sprite_limit(bmti994a_setting_on("sprite_limit", TRUE));
+	if (cart[0] != '\0' && ti_cartridge_path()[0] == '\0') {
+		char ctg[512];
+		if (bmti994a_cartridge_file(cart, ctg, sizeof ctg) == 0 && ti_cartridge_insert(ctg) == 0)
+			ti_reset();
+		else
+			printf("BMTI994A: cartridge=%s can't be used\n", cart);
+	}
+	bmti994a_set_alpha_lock(bmti994a_alpha_lock());
+	machine_rate = 0.0;
+	match_display_rate();
+	return 0;
+}
+
+void bmti994a_restart_machine(void)
+{
+	bmti994a_release_keys();
+	/* ROMs may have been copied to the card since. */
+	bmti994a_roms_prepare();
+	if (start_machine() != 0)
+		osd_message(error_text, TRUE);
+}
+
+void bmti994a_power_cycle(void)
+{
+	bmti994a_release_keys();
+	ti_reset();
+}
+
+int bmti994a_set_cartridge(const char *path)
+{
+	char ctg[512];
+	if (path == NULL) {
+		ti_cartridge_remove();
+		ti_reset();
+		bmti994a_save_setting("cartridge", "");
+		return 0;
+	}
+	if (bmti994a_cartridge_file(path, ctg, sizeof ctg) != 0 || ti_cartridge_insert(ctg) != 0)
+		return -1;
+	ti_reset();
+	bmti994a_save_setting("cartridge", ctg);
+	return 0;
+}
+
+int bmti994a_set_disk(int drive, const char *path)
+{
+	char name[16];
+	snprintf(name, sizeof name, "dsk%d", drive + 1);
+	if (path == NULL) {
+		ti_disk_eject(drive);
+		bmti994a_save_setting(name, "");
+		return 0;
+	}
+	if (ti_disk_insert(drive, path) != 0)
+		return -1;
+	bmti994a_save_setting(name, path);
+	return 0;
 }
 
 /* ---- Speed --------------------------------------------------------------- */
 
 static int speed_percent = 100;
 
-int bmatarist_speed_percent(void)
+int bmti994a_speed_percent(void)
 {
 	return speed_percent;
 }
@@ -229,56 +300,35 @@ int bmatarist_speed_percent(void)
 
 static int da_enabled = -1;
 
-int bmatarist_disk_activity(void)
+int bmti994a_disk_activity(void)
 {
 	if (da_enabled < 0)
 		da_enabled = host_option_int("disk_activity", 1) != 0;
 	return da_enabled;
 }
 
-void bmatarist_set_disk_activity(int on)
+void bmti994a_set_disk_activity(int on)
 {
 	da_enabled = on != 0;
 }
 
 /* ---- Files ---------------------------------------------------------------- */
 
-/* Hatari keeps a floppy image in memory and writes it back to the card when
-   it's ejected. The Pi can be switched off at any time, so a floppy the ST
-   has written to is written back once its drive has been still for two
-   seconds, and everything is pushed out to the card once a second. */
-static double floppy_changed_at[MAX_FLOPPYDRIVES];
+/* ti99sim keeps the disks in memory and writes them back when they're
+   taken out. The Pi can be switched off at any time, so a disk the TI has
+   used is written back once the disk controller has been left alone for
+   two seconds, and everything is pushed out to the card once a second. */
+static double disk_used_at;
 
-static void write_back_floppies(double now)
+static void write_back_disks(double now)
 {
-	int d;
-	for (d = 0; d < MAX_FLOPPYDRIVES; d++) {
-		EMULATION_DRIVE *drv = &EmulationDrives[d];
-		const char *name = drv->sFileName;
-		bool saved = false;
-		if (!drv->bDiskInserted || !drv->bContentsChanged || !drv->bOKToSave) {
-			floppy_changed_at[d] = 0.0;
-			continue;
-		}
-		/* bContentsChanged stays set: it's written again two seconds
-		   after the last change of each burst of writing. */
-		if (floppy_changed_at[d] == 0.0) {
-			floppy_changed_at[d] = now;
-			continue;
-		}
-		if (now - floppy_changed_at[d] < 2.0)
-			continue;
-		if (MSA_FileNameIsMSA(name, true))
-			saved = MSA_WriteDisk(d, name, drv->pBuffer, drv->nImageBytes);
-		else if (ST_FileNameIsST(name, true))
-			saved = ST_WriteDisk(d, name, drv->pBuffer, drv->nImageBytes);
-		else if (DIM_FileNameIsDIM(name, true))
-			saved = DIM_WriteDisk(d, name, drv->pBuffer, drv->nImageBytes);
-		else
-			continue;   /* the rest are written when ejected, as Hatari does */
-		printf("BMAtariST: %s %s\n", saved ? "wrote back" : "cannot write back", name);
-		drv->bContentsChanged = false;
-		floppy_changed_at[d] = 0.0;
+	if (ti_disk_active()) {
+		disk_used_at = now;
+		return;
+	}
+	if (disk_used_at != 0.0 && now - disk_used_at >= 2.0) {
+		disk_used_at = 0.0;
+		ti_disk_flush();
 	}
 }
 
@@ -290,225 +340,35 @@ static void sync_files(void)
 		fsync(fd);
 }
 
-/* ---- TOS ---------------------------------------------------------------- */
-
-/* The TOS images on the card: the tos folder, then roms (and the root),
-   any file ending .img, .rom or .tos of a size a TOS can be (192K for TOS
-   1.0x, 256K for 1.62 and 2.0x, 512K for TOS 3 and 4 and the smaller
-   EmuTOS, 1024K for the EmuTOS that runs on every machine). EmuTOS comes
-   on the card, so there's always one. */
-#define MAX_TOS 32
-
-static char tos_paths[MAX_TOS][256];
-static char tos_names[MAX_TOS][64];
-static int tos_count;
-
-static int tos_size_ok(long size)
-{
-	return size == 192 * 1024 || size == 256 * 1024 || size == 512 * 1024
-	    || size == 1024 * 1024;
-}
-
-static int has_tos_ext(const char *name)
-{
-	const char *dot = strrchr(name, '.');
-	return dot != NULL && (strcasecmp(dot, ".img") == 0 || strcasecmp(dot, ".rom") == 0
-	                       || strcasecmp(dot, ".tos") == 0);
-}
-
-/* "TOS 1.04 (UK)" or "EmuTOS (etos1024k.img)", from the image's header. */
-static void describe_tos(const char *path, char *name, size_t size)
-{
-	static const char *const countries[] = {
-		"US", "DE", "FR", "UK", "ES", "IT", "SE", "CH-FR", "CH-DE", "TR", "FI",
-		"NO", "DK", "SA", "NL", "CZ", "HU", "PL", "LT", "RU", "EE", "BY", "UA",
-		"SK", "RO", "BG", "SI", "HR", "RS", "ME", "MK", "GR", "LV", "IL", "ZA",
-		"PT", "BE", "JP", "CN", "KR", "VN", "IN", "IR", "MN", "NP", "LA", "KH",
-		"ID", "BD"
-	};
-	unsigned char head[0x40];
-	const char *base = strrchr(path, '/');
-	FILE *f = fopen(path, "rb");
-	size_t got = 0;
-	base = base ? base + 1 : path;
-	if (f != NULL) {
-		got = fread(head, 1, sizeof head, f);
-		fclose(f);
-	}
-	if (got == sizeof head && memcmp(head + 0x2c, "ETOS", 4) == 0) {
-		snprintf(name, size, "EmuTOS (%.40s)", base);
-	} else if (got == sizeof head) {
-		unsigned country = (head[0x1d] >> 1) & 0x7f;
-		snprintf(name, size, "TOS %x.%02x %s (%.40s)", head[2], head[3],
-		         country < sizeof countries / sizeof countries[0] ? countries[country] : "",
-		         base);
-	} else {
-		snprintf(name, size, "%.60s", base);
-	}
-}
-
-static void find_tos(void)
-{
-	static const char *const dirs[] = {"tos", "roms", ""};
-	unsigned d;
-	tos_count = 0;
-	for (d = 0; d < sizeof dirs / sizeof dirs[0]; d++) {
-		char dir_path[256];
-		DIR *dir;
-		struct dirent *e;
-		bmatarist_card_path(dir_path, sizeof dir_path, dirs[d], "");
-		dir = opendir(dir_path);
-		if (dir == NULL)
-			continue;
-		while ((e = readdir(dir)) != NULL && tos_count < MAX_TOS) {
-			char path[256];
-			struct stat st;
-			if (e->d_name[0] == '.' || !has_tos_ext(e->d_name))
-				continue;
-			bmatarist_card_path(path, sizeof path, dirs[d], e->d_name);
-			if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || !tos_size_ok(st.st_size))
-				continue;
-			snprintf(tos_paths[tos_count], sizeof tos_paths[0], "%s", path);
-			describe_tos(path, tos_names[tos_count], sizeof tos_names[0]);
-			tos_count++;
-		}
-		closedir(dir);
-	}
-	/* Sorted by name, EmuTOS first. */
-	{
-		int i, j;
-		for (i = 1; i < tos_count; i++) {
-			for (j = i; j > 0 && strcmp(tos_names[j - 1], tos_names[j]) > 0; j--) {
-				char p[256], n[64];
-				memcpy(p, tos_paths[j], sizeof p);
-				memcpy(n, tos_names[j], sizeof n);
-				memcpy(tos_paths[j], tos_paths[j - 1], sizeof p);
-				memcpy(tos_names[j], tos_names[j - 1], sizeof n);
-				memcpy(tos_paths[j - 1], p, sizeof p);
-				memcpy(tos_names[j - 1], n, sizeof n);
-			}
-		}
-	}
-	printf("BMAtariST: %d TOS image(s)\n", tos_count);
-}
-
-int bmatarist_tos_count(void)
-{
-	return tos_count;
-}
-
-const char *bmatarist_tos_path(int n)
-{
-	return n >= 0 && n < tos_count ? tos_paths[n] : "";
-}
-
-const char *bmatarist_tos_name(int n)
-{
-	return n >= 0 && n < tos_count ? tos_names[n] : "";
-}
-
-/* The TOS to start with: the one in hatari.cfg if it's there, else the
-   1024K EmuTOS (it runs on every machine), else the first found. */
-static const char *default_tos(void)
-{
-	int i;
-	for (i = 0; i < tos_count; i++)
-		if (strstr(tos_paths[i], "etos1024") != NULL)
-			return tos_paths[i];
-	return tos_count > 0 ? tos_paths[0] : NULL;
-}
-
-/* Is the TOS image hatari.cfg names there? Read from the file itself: it
-   is checked before Hatari has started. */
-static int cfg_tos_exists(const char *cfg)
-{
-	char line[512];
-	int found = TRUE;
-	FILE *f = fopen(cfg, "r");
-	if (f == NULL)
-		return FALSE;
-	while (fgets(line, sizeof line, f) != NULL) {
-		char *p = line + strspn(line, " \t");
-		struct stat st;
-		if (strncmp(p, "szTosImageFileName", 18) != 0)
-			continue;
-		p = strchr(p, '=');
-		if (p == NULL)
-			break;
-		p += 1 + strspn(p + 1, " \t");
-		p[strcspn(p, "\r\n")] = '\0';
-		found = *p != '\0' && stat(p, &st) == 0;
-		break;
-	}
-	fclose(f);
-	return found;
-}
-
-/* ---- Settings changes ----------------------------------------------------- */
-
-static CNF_PARAMS settings_before;
-
-void bmatarist_settings_begin(void)
-{
-	settings_before = ConfigureParams;
-}
-
-void bmatarist_settings_apply(int force_reset)
-{
-	/* Hatari's own settings dialog's way (dialog.c): it works out what
-	   has to be reset or reloaded for the changes. */
-	Change_CopyChangedParamsToConfiguration(&settings_before, &ConfigureParams,
-	                                        force_reset);
-	Configuration_Save();
-	settings_before = ConfigureParams;
-	bmatarist_video_settings_changed();
-	machine_rate = 0.0;
-}
-
-/* ---- Resets ------------------------------------------------------------------- */
-
-void bmatarist_cold_reset(void)
-{
-	Reset_Cold();
-}
-
-void bmatarist_warm_reset(void)
-{
-	Reset_Warm();
-}
-
 /* ---- Starting a file ------------------------------------------------------ */
 
-static int is_floppy_image(const char *path)
+static int has_ext(const char *path, const char *ext)
 {
-	static const char *const exts[] = {".st", ".msa", ".dim", ".stx", ".ipf", ".scp",
-	                                   ".zip", ".gz", NULL};
 	const char *dot = strrchr(path, '.');
-	int i;
-	if (dot == NULL)
-		return FALSE;
-	for (i = 0; exts[i] != NULL; i++)
-		if (strcasecmp(dot, exts[i]) == 0)
-			return TRUE;
-	return FALSE;
+	return dot != NULL && strcasecmp(dot, ext) == 0;
 }
 
-/* The web UI's "start this file": a floppy image goes in drive A and the ST
-   starts again from it. */
+/* The web UI's "start this file": a cartridge goes in the slot and the TI
+   starts again with it; a disk image goes in DSK1. */
 static void autostart(const char *path)
 {
-	if (!is_floppy_image(path)) {
-		printf("Web UI: %s is not a floppy image\n", path);
-		osd_notify("Only floppy images can be started");
-		return;
-	}
 	printf("Web UI: starting %s\n", path);
-	bmatarist_settings_begin();
-	if (Floppy_SetDiskFileName(0, path, NULL) == NULL) {
-		osd_notify("Cannot open that floppy image");
+	if (has_ext(path, ".ctg") || has_ext(path, ".bin")) {
+		if (bmti994a_set_cartridge(path) != 0)
+			osd_notify("That isn't a cartridge");
 		return;
 	}
-	bmatarist_settings_apply(TRUE);
+	if (has_ext(path, ".dsk") || has_ext(path, ".pc99") || has_ext(path, ".hfe")) {
+		if (!ti_has_disk_controller())
+			osd_notify("There is no Disk Controller (see roms/README.txt)");
+		else if (bmti994a_set_disk(0, path) != 0)
+			osd_notify("Cannot open that disk image");
+		else
+			osd_notify("The disk is in DSK1");
+		return;
+	}
+	printf("Web UI: %s is not a cartridge or a disk image\n", path);
+	osd_notify("Only cartridges and disk images can be started");
 }
 
 /* ---- Requests from the web UI ------------------------------------------ */
@@ -518,13 +378,13 @@ static volatile int request_coldstart = FALSE;
 static char autostart_path[600];
 static volatile int request_autostart = FALSE;
 
-void bmatarist_request_power(int power_off)
+void bmti994a_request_power(int power_off)
 {
 	request_power = power_off ? 1 : 0;
 }
 
 /* Called by the web UI. */
-void bmatarist_request_coldstart(void)
+void bmti994a_request_coldstart(void)
 {
 	request_coldstart = TRUE;
 }
@@ -540,20 +400,16 @@ void emu_autostart_interrupt(const char *path)
 	request_autostart = TRUE;
 }
 
-int bmatarist_pending_requests(void)
+int bmti994a_pending_requests(void)
 {
 	return request_power >= 0 || request_coldstart || request_autostart;
 }
 
 static void power(int off)
 {
-	int d;
 	printf("%s\n", off ? "Shutting down" : "Rebooting");
-	/* Changed floppies are written back as Hatari does when they are
-	   ejected. */
-	for (d = 0; d < MAX_FLOPPYDRIVES; d++)
-		if (EmulationDrives[d].bContentsChanged)
-			Floppy_EjectDiskFromDrive(d);
+	/* Disks the TI changed are written back. */
+	ti_stop();
 	sync_files();
 	if (off)
 		host_power_off();
@@ -571,7 +427,7 @@ static void handle_requests(void)
 	if (request_coldstart) {
 		request_coldstart = FALSE;
 		printf("Web UI: restart\n");
-		bmatarist_cold_reset();
+		bmti994a_power_cycle();
 	}
 	if (request_power >= 0) {
 		int off = request_power;
@@ -582,81 +438,17 @@ static void handle_requests(void)
 
 static double last_sync_time;
 
-void bmatarist_idle(void)
+void bmti994a_idle(void)
 {
 	double now = host_time();
-	bmatarist_feed_silence();
+	bmti994a_feed_silence();
 	if (now - last_sync_time >= 1.0) {
 		last_sync_time = now;
-		write_back_floppies(now);
+		write_back_disks(now);
 		sync_files();
 	}
 	if (request_power >= 0)
 		handle_requests();
-}
-
-/* ---- Hatari's front end functions (main_sdl.c, dialogs) ------------------ */
-
-static int quit_value;
-
-void Main_RequestQuit(int exitval)
-{
-	/* There's nothing to quit to: the menu powers off or reboots. */
-	quit_value = exitval;
-}
-
-void Main_SetQuitValue(int exitval)
-{
-	quit_value = exitval;
-}
-
-static char error_text[160];
-
-/* Hatari can't go on (it couldn't load the TOS, for one): the main loop
-   shows why. */
-void Main_ErrorExit(const char *msg1, const char *msg2, int errval)
-{
-	snprintf(error_text, sizeof error_text, "%s%s%s", msg1 ? msg1 : "Hatari stopped",
-	         msg2 ? ": " : "", msg2 ? msg2 : "");
-	printf("Hatari: error %d: %s\n", errval, error_text);
-	bQuitProgram = true;
-	M68000_SetSpecial(SPCFLAG_BRK);
-}
-
-/* Hatari asks (dialog.c's reset question, overwriting a file...): BMAtariST
-   doesn't, and the answer is no. Its notices go to the notification line. */
-bool DlgAlert_Query(const char *text)
-{
-	printf("Hatari asks: %s (no)\n", text);
-	return false;
-}
-
-bool DlgAlert_Notice(const char *text)
-{
-	printf("Hatari: %s\n", text);
-	osd_notify(text);
-	return true;
-}
-
-void Dialog_HaltDlg(void)
-{
-	/* The CPU halted (a double bus error): as on a real ST, it stays so
-	   until reset. */
-	osd_notify("The ST has halted: reset it from the menu (F12)");
-}
-
-/* Hatari's settings dialog (its F12, and when the TOS can't be loaded):
-   BMAtariST's menu does that. */
-int Dialog_MainDlg(bool *bReset, bool *bLoadedSnapshot)
-{
-	*bReset = false;
-	*bLoadedSnapshot = false;
-	return 0;
-}
-
-char *DlgFloppy_ShortCutSel(const char *path_and_name, char **zip_path)
-{
-	return NULL;
 }
 
 /* ---- Starting ----------------------------------------------------------- */
@@ -665,7 +457,7 @@ static void show_network_address(void)
 {
 	static int shown;
 	char address[32];
-	if (shown || !option_on("webui", TRUE))
+	if (shown || !bmti994a_setting_on("webui", TRUE))
 		return;
 	if (host_network_address(address, sizeof(address))) {
 		char text[64];
@@ -675,141 +467,85 @@ static void show_network_address(void)
 	}
 }
 
+/* The TI can't start: says why. The menu (F12) still works, and the web
+   UI, to copy the ROMs to the card. */
 static void stopped(const char *why)
 {
-	char text[256];
-	snprintf(text, sizeof text, "%s. The log (see the User Guide) says more.", why);
-	osd_open();
-	osd_message(text, FALSE);
+	char text[320];
+	snprintf(text, sizeof text, "%s.\n\nCopy the ROM files to the card (with the web UI, or "
+	         "in a computer), then reboot. F12 opens the menu.", why);
+	printf("BMTI994A: %s\n", why);
 	for (;;) {
-		bmatarist_idle();
-		host_video_present(TRUE);
+		osd_open();
+		osd_message(text, FALSE);
+		while (!bmti994a_read_input()) {
+			bmti994a_idle();
+			handle_requests();
+			host_video_present(TRUE);
+		}
+		osd_close();
+		bmti994a_menu();
+		if (ti_running())
+			return;
 	}
 }
 
-void bmatarist_main(void)
+void bmti994a_main(void)
 {
-	static char *argv[16];
-	static char rate_arg[16];
-	static char tos_arg[256];
-	struct stat st;
-	int argc = 0, pitch;
-	unsigned rate;
+	int pitch;
 	double last_second, frame_due = 0.0;
-	int vbls_at_second;
-	int first_frame = TRUE;
+	unsigned frames_at_second;
 
-	if (host_video_init(BMATARIST_FB_W, BMATARIST_FB_H, &fb_pixels, &pitch) != 0) {
-		printf("BMAtariST: no display\n");
+	if (host_video_init(BMTI994A_FB_W, BMTI994A_FB_H, &fb_pixels, &pitch) != 0) {
+		printf("BMTI994A: no display\n");
 		for (;;)
 			host_sleep_us(1000000);
 	}
 	fb_pitch_px = pitch / 2;
 	clear_framebuffer();
-	bmatarist_screen_init(fb_pixels, fb_pitch_px);
+	bmti994a_screen_init(fb_pixels, fb_pitch_px);
 	apply_view();
-	host_display_match_rate(50.0);
+	host_display_match_rate(ti_rate());
 	measure_refresh_rate();
 
-	/* Hatari's home folder (where it would keep its files) is the card. */
-	setenv("HOME", bmatarist_sd_root(), 1);
-	bmatarist_card_path(hatari_cfg, sizeof hatari_cfg, "", "hatari.cfg");
-
-	find_tos();
-	rate = bmatarist_sound_open();
-
-	argv[argc++] = "hatari";
-	argv[argc++] = "--configfile";
-	argv[argc++] = hatari_cfg;
-	/* Sound at the output's rate (it's fixed: 44.1 kHz on the Pi Zero to
-	   3, 48 kHz over the Pi 4 and 5's HDMI). */
-	if (rate != 0 && option_on("sound", TRUE)) {
-		snprintf(rate_arg, sizeof rate_arg, "%u", rate);
-		argv[argc++] = "--sound";
-		argv[argc++] = rate_arg;
-	} else {
-		argv[argc++] = "--sound";
-		argv[argc++] = "off";
-	}
-	/* A new card's first start, or a TOS image that's gone: the TOS
-	   BMAtariST found. Hatari keeps it in hatari.cfg. */
-	if (stat(hatari_cfg, &st) != 0) {
-		/* --configfile wants the file to be there: an empty one, which
-		   Hatari fills in when it saves its settings. */
-		const char *tos = default_tos();
-		FILE *f = fopen(hatari_cfg, "w");
-		if (f != NULL)
-			fclose(f);
-		else
-			printf("BMAtariST: cannot create %s\n", hatari_cfg);
-		if (tos != NULL) {
-			snprintf(tos_arg, sizeof tos_arg, "%s", tos);
-			argv[argc++] = "--tos";
-			argv[argc++] = tos_arg;
-		}
-	} else if (!cfg_tos_exists(hatari_cfg)) {
-		const char *tos = default_tos();
-		if (tos != NULL) {
-			printf("BMAtariST: the TOS in hatari.cfg isn't there, using %s\n", tos);
-			snprintf(tos_arg, sizeof tos_arg, "%s", tos);
-			argv[argc++] = "--tos";
-			argv[argc++] = tos_arg;
-		}
-	}
-	argv[argc] = NULL;
-	if (tos_count == 0)
-		printf("BMAtariST: no TOS image in tos/ (see tos/README.txt)\n");
-
-	Main_Init(argc, argv);
-	if (bQuitProgram || !bTosImageLoaded)
-		stopped(error_text[0] ? error_text : "Hatari did not start");
-	/* Settings given on the command line (the TOS) are kept. */
-	Configuration_Save();
-
-	Main_UnPauseEmulation();
-	match_display_rate();
+	bmti994a_sound_open();
+	bmti994a_roms_prepare();
+	if (start_machine() != 0)
+		stopped(error_text);
 	apply_view();
 
 	last_second = host_time();
-	vbls_at_second = nVBLs;
+	frames_at_second = ti_frames();
 	for (;;) {
 		double now;
 
-		/* A frame: the CPU runs until the next VBL (timing.c). After a
-		   reset (Hatari's UAE_RESET, or a CPU mode change), m68k_go()
-		   restarts the CPU core as Hatari's other front ends do; going
-		   on with m68k_run() would run at the old program counter. */
-		if (first_frame) {
-			first_frame = FALSE;
-			UAE_Set_Quit_Reset(false);
-			m68k_go(true);
-		} else if (quit_program == UAE_RESET || quit_program == UAE_RESET_HARD
-		           || (regs.spcflags & SPCFLAG_MODE_CHANGE)) {
-			m68k_go(true);
-		} else {
-			M68000_UnsetSpecial(SPCFLAG_BRK);
-			quit_program = 0;
-			m68k_run();
+		if (bmti994a_read_input()) {
+			bmti994a_release_keys();
+			bmti994a_menu();
+			apply_view();
+			bmti994a_screen_copy(TRUE);
+			frame_due = 0.0;
+			last_second = host_time();
+			frames_at_second = ti_frames();
 		}
-		if (bQuitProgram)
-			stopped(error_text[0] ? error_text : "Hatari stopped");
+
+		/* A frame: the TI runs until its next vertical retrace. */
+		ti_run_frame();
+		bmti994a_sound_frame();
 
 		if (!osd_view) {
-			bmatarist_screen_copy(FALSE);
-			bmatarist_draw_disk_activity(fb_pixels, fb_pitch_px,
-			                             BMATARIST_FB_W, BMATARIST_FB_H);
-			{
-				int w, h;
-				double aspect;
-				bmatarist_screen_view(&w, &h, &aspect);
-				if (osd_draw_notification(fb_pixels, fb_pitch_px, w, h))
-					bmatarist_screen_dirty_bottom();
-			}
+			int w, h;
+			double aspect;
+			bmti994a_screen_copy(FALSE);
+			bmti994a_screen_view(&w, &h, &aspect);
+			bmti994a_draw_disk_activity(fb_pixels, fb_pitch_px, w, h);
+			if (osd_draw_notification(fb_pixels, fb_pitch_px, w, h))
+				bmti994a_screen_dirty_bottom();
 		}
 		host_video_present(vsync_lock);
 		if (!vsync_lock) {
 			/* Paced by the clock instead. */
-			double period = 1.0 / st_rate();
+			double period = 1.0 / ti_rate();
 			now = host_time();
 			if (frame_due == 0.0 || now - frame_due > 0.25)
 				frame_due = now;
@@ -818,26 +554,14 @@ void bmatarist_main(void)
 				host_sleep_us((unsigned) ((frame_due - now) * 1000000.0));
 		}
 
-		if (bmatarist_menu_requested()) {
-			bmatarist_release_keys();
-			Main_PauseEmulation(false);
-			bmatarist_menu();
-			Main_UnPauseEmulation();
-			apply_view();
-			bmatarist_screen_copy(TRUE);
-			frame_due = 0.0;
-			last_second = host_time();
-			vbls_at_second = nVBLs;
-		}
-
 		now = host_time();
+		write_back_disks(now);
 		if (now - last_second >= 1.0) {
-			speed_percent = (int) ((nVBLs - vbls_at_second) / (now - last_second)
-			                       / st_rate() * 100.0 + 0.5);
+			speed_percent = (int) ((ti_frames() - frames_at_second) / (now - last_second)
+			                       / ti_rate() * 100.0 + 0.5);
 			last_second = now;
-			vbls_at_second = nVBLs;
+			frames_at_second = ti_frames();
 			match_display_rate();
-			write_back_floppies(now);
 			sync_files();
 			show_network_address();
 		}

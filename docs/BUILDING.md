@@ -1,6 +1,6 @@
 # Build Instructions
 
-BMAtariST builds on Linux (Debian, Ubuntu, WSL) and macOS.
+BMTI994A builds on Linux (Debian, Ubuntu, WSL) and macOS.
 
 ## Prerequisites
 
@@ -25,17 +25,17 @@ uses `wget`; without them, `make_all.sh` and `make_wifi_firmware.sh` use
 stand-ins (the manuals aren't needed, and `curl` does the download).
 
 The Arm GNU Toolchain 15.2.rel1 is downloaded into
-`~/.cache/bmatarist/toolchains` the first time a build needs it
+`~/.cache/bmti994a/toolchains` the first time a build needs it
 (`get_gnu_toolchain.sh`), built for your computer (Linux or macOS):
 `arm-none-eabi` for the 32-bit Pi Zero, 2 and 3 kernels, `aarch64-none-elf`
 for the 64-bit Pi 4 and 5 kernels. If it can't be downloaded,
-`BMATARIST_ALLOW_ANY_TOOLCHAIN=1` lets the build use whatever
+`BMTI994A_ALLOW_ANY_TOOLCHAIN=1` lets the build use whatever
 `arm-none-eabi-gcc` (or `aarch64-none-elf-gcc`) is on the PATH.
 
 ## Downloading the files
 
 ```
-git clone --recursive https://github.com/jhonnaker1/bmatarist.git
+git clone --recursive https://github.com/jhonnaker1/bmti994a.git
 ```
 
 or, in an existing clone, `git submodule update --init --recursive`.
@@ -83,7 +83,7 @@ rebooted from there, without touching the SD card.
    `clean_all.sh` or a change to the patches or circle-stdlib. To change
    board, run `clean_all.sh` first (make_all.sh refuses otherwise).
 3. `source get_gnu_toolchain.sh && make` rebuilds just the kernel (for the
-   Pi 4 and 5: `BMATARIST_AARCH=64 source get_gnu_toolchain.sh && make`).
+   Pi 4 and 5: `BMTI994A_AARCH=64 source get_gnu_toolchain.sh && make`).
 4. `./make_wifi_firmware.sh DIR` puts the Wi-Fi firmware in `DIR/firmware`
    (`build_sdcard.sh` does this).
 
@@ -95,12 +95,15 @@ for how the Pi 4 and 5 builds differ.
 
 ## Testing on a PC
 
-`tools/hostsim` builds the emulator port (Hatari plus `src/port/`) for the
-PC, with a simulated display, sound and input in place of the Raspberry Pi.
-It runs scripted tests, booting EmuTOS (fetched as for the SD card) to its
-desktop: the display lock and timer pacing, the sound at 44.1 and 48 kHz,
-the keyboard and mouse, the menu, saved settings and states, switching
-machines, a folder as drive C:, web UI requests and the power key.
+`tools/hostsim` builds the emulator port (TI-99/Sim plus `src/port/`) for
+the PC, with a simulated display, sound and input in place of the Raspberry
+Pi. It runs scripted tests on a stand-in console ROM (the TI's own can't be
+shipped): the ROM files made from dumps, the display lock and timer pacing
+(NTSC and PAL), the sound at 44.1 and 48 kHz, the keyboard, the menu, saved
+settings and states, joysticks, cartridges, web UI requests and the power
+key. With `BMTI994A_ROMS` set to a folder with the TI's ROMs (MAME's sets
+will do), they also run TI BASIC programs and save and load them on a disk
+image (see [SIMULATOR.md](SIMULATOR.md)).
 
 ```
 tools/hostsim/run_tests.sh
@@ -114,14 +117,14 @@ To play with the port on the PC, run it live:
 tools/hostsim/live.sh
 ```
 
-and open http://127.0.0.1:8064/ in a browser: the screen, keyboard, mouse,
+and open http://127.0.0.1:8064/ in a browser: the screen, keyboard,
 sound and gamepads (through the browser's Gamepad API) are in the page. The
 simulator's SD card is `tools/hostsim/out/live`, set up as the Pi's. This
-runs BMAtariST's port and Hatari on the PC, not the Pi kernel (no emulator
+runs BMTI994A's port and TI-99/Sim on the PC, not the Pi kernel (no emulator
 shows the Pi's VideoCore display). The web page is served on 127.0.0.1
 only.
 
-The simulator can also be driven by a script of key presses, mouse moves
+The simulator can also be driven by a script of key presses, typing
 and screenshots; see the top of `tools/hostsim/host_sim.c` for the
 commands. [SIMULATOR.md](SIMULATOR.md) has more: setting it up, debugging
 it with gdb, lldb or strace, and getting a log from the Pi.
@@ -159,25 +162,25 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/vchiqsound*`            | Sound through the VideoCore (from BMC64)    |
 | `src/options.*`              | `cmdline.txt` options                       |
 | `src/host.h`                 | Interface between kernel and emulator       |
-| `src/port/platform.c`        | Hatari's front end: starting it, TOS images, the frame loop, writing floppies back, web UI requests |
-| `src/port/screen.c`          | Hatari's picture to the display (for its src/sdl/screen.c) |
-| `src/port/audio.c`           | Hatari's sound output, kept in step with the display |
-| `src/port/timing.c`          | Stops Hatari's CPU at each VBL for the frame loop |
-| `src/port/keymap.c`          | USB HID usages to ST scan codes             |
-| `src/port/gui_event.c`       | Keyboard, mouse and gamepads into Hatari    |
-| `src/port/joy_ui.c`          | Gamepads and GPIO joysticks as the ST's joysticks |
+| `src/port/platform.c`        | The front end: starting the TI from the card's ROMs, settings, the frame loop, writing disks back, web UI requests |
+| `src/port/machine.cpp`       | TI-99/Sim's TI run a frame at a time; its sound chip, made in step with the CPU |
+| `src/port/vdp_render.cpp`    | Draws the TMS9918A's picture each frame     |
+| `src/port/screen.c`          | The picture, its border and colours to the display |
+| `src/port/audio.c`           | The sound output, kept in step with the display |
+| `src/port/keymap.cpp`        | USB HID usages to the TI's keyboard         |
+| `src/port/input.c`           | Keyboard, gamepads and GPIO joysticks into the TI |
+| `src/port/roms.c`            | The ROMs on the card                        |
+| `src/port/roms_make.cpp`     | TI-99/Sim's .ctg files made from ROM dumps  |
+| `src/port/ti_support.cpp`    | TI-99/Sim's support.cpp for the SD card     |
+| `src/port/ti_stateobject.cpp`| TI-99/Sim's stateobject.cpp, for every computer's number types |
 | `src/port/statusbar.c`       | The disk activity light                     |
-| `src/port/microphone.c`      | The Falcon's microphone, which has nothing to record |
-| `src/port/menu.c`, `osd.c`   | The menu and its on-screen display          |
+| `src/port/menu.c`, `osd.c`, `font_ti.h` | The menu, its on-screen display and font |
 | `src/port/fswrap.c`          | `stat()` of the SD card's root, which FatFs can't do (`--wrap=stat`) |
-| `src/port/posix_extra.c`     | scandir(), utime(), access(), chmod() for newlib |
-| `src/port/compat/`           | Included before Hatari's files              |
-| `src/port/config.h`          | Hatari's build options                      |
-| `src/port/hatari.mk`         | Which Hatari and zlib sources are built     |
+| `src/port/compat/`           | `endian.h`, and a header included before TI-99/Sim's files |
+| `src/port/ti99sim.mk`        | Which TI-99/Sim sources are built, and how  |
 | `src/patches/`               | Changes applied to Circle by `make_all.sh`  |
 | `sdcard/`                    | Files for the SD card                       |
-| `third_party/hatari`         | Hatari (submodule)                          |
-| `third_party/zlib`           | zlib (submodule)                            |
+| `third_party/ti99sim`        | TI-99/Sim (submodule)                       |
 | `third_party/circle-stdlib`  | Circle and newlib (submodule)               |
 | `src/av/`                    | Shared Pi 4/5 video, ARM scaling / CRT shader and sound |
 | `src/v3d/`                   | Shared Pi 4/5 GPU driver and CRT rendering  |

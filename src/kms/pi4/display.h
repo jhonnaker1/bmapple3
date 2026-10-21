@@ -3,7 +3,7 @@
 //
 // The direct display driver's picture: two 32-bit pixel buffers in the
 // ARM's memory, shown in turn as one HVS plane, scaled to its place on the
-// screen by the HVS (hvs.h). BMAtariST draws a frame into the buffer not
+// screen by the HVS (hvs.h). BMTI994A draws a frame into the buffer not
 // on screen, then flips.
 //
 // Sources:
@@ -17,12 +17,12 @@
 //    semaphore.cpp: Circle's VCHIQ waits yield, which is how the Pi 3 runs
 //    them while it waits for a frame.
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
+// This file is part of BMTI994A, a bare metal TI-99/4A emulator for
 // the Raspberry Pi. See LICENSE for licensing details.
 //
 
-#ifndef BMATARIST_KMS_PI4_DISPLAY_H_
-#define BMATARIST_KMS_PI4_DISPLAY_H_
+#ifndef BMTI994A_KMS_PI4_DISPLAY_H_
+#define BMTI994A_KMS_PI4_DISPLAY_H_
 
 #include "hvs.h"
 #include "modeset.h"

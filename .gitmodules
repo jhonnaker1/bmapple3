@@ -2,11 +2,7 @@
 	path = third_party/circle-stdlib
 	url = https://github.com/smuehlst/circle-stdlib
 	ignore = dirty
-[submodule "third_party/hatari"]
-	path = third_party/hatari
-	url = https://github.com/hatari/hatari.git
-	ignore = dirty
-[submodule "third_party/zlib"]
-	path = third_party/zlib
-	url = https://github.com/madler/zlib.git
+[submodule "third_party/ti99sim"]
+	path = third_party/ti99sim
+	url = https://github.com/apullin/ti99sim.git
 	ignore = dirty
