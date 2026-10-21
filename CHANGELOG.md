@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 – unreleased
+## 0.1.0 – 2026-10-21
 
 The first BMTI994A: BMAtariST (itself from BMApple2, BMCoco, BMA800XL and
 BMC64), with Hatari replaced by TI-99/Sim 0.16.0 by Marc Rousseau.
