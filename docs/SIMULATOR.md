@@ -174,6 +174,8 @@ Useful settings, as environment variables:
 | `BMTI994A_IP`                  | Pretend the network is up with this address (from frame 100) |
 | `BMTI994A_WIFI`                | Pretend Wi-Fi is running, with a few networks to choose from |
 | `BMTI994A_REFRESH_LATER`       | Change the display's refresh rate to this at frame 30      |
+| `BMTI994A_USB`                 | USB sticks plugged in from the start (1 to 3): the folders `usb/`, `usb2/` and `usb3/`; the script's `usb` command plugs one in or pulls it out |
+| `BMTI994A_SOUND_MIN_MS`         | The board's shortest sound buffer, as the Pi 4 (32) and 5 (40) have |
 
 ## On the Pi itself
 

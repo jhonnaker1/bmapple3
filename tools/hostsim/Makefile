@@ -18,7 +18,7 @@ CFLAGS = -O2 -g -DBMTI994A_HOST_LIBC
 TI99SIM_FLAGS = $(CFLAGS) $(TI99SIM_CXXFLAGS) -I $(ROOT)/src/port/compat \
                 -I $(TI99SIM)/include -I $(ROOT)/src/port
 
-PORT_SRCS = platform.c menu.c osd.c $(TI99SIM_PORT_SRCS)
+PORT_SRCS = platform.c menu.c osd.c fswrap.c usbsticks.c $(TI99SIM_PORT_SRCS)
 
 OBJS := $(addprefix $(OUT)/ti99sim/,$(TI99SIM_CORE_SRCS:.cpp=.o)) \
         $(addprefix $(OUT)/port/,$(PORT_SRCS:.c=.o) $(TI99SIM_PORT_CXX_SRCS:.cpp=.o)) \

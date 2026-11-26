@@ -352,6 +352,14 @@ static int has_ext(const char *path, const char *ext)
    starts again with it; a disk image goes in DSK1. */
 static void autostart(const char *path)
 {
+	static char usb_path[620];
+	/* A file on a USB stick comes as the stick's own path ("USB:/x.dsk");
+	   it goes in as the card's folder for the stick ("/USB:/x.dsk",
+	   fswrap.c), as the menu has it, so bmti994a.cfg names it the same way. */
+	if (path[0] != '/' && strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
+		snprintf(usb_path, sizeof usb_path, "/%s", path);
+		path = usb_path;
+	}
 	printf("Web UI: starting %s\n", path);
 	if (has_ext(path, ".ctg") || has_ext(path, ".bin")) {
 		if (bmti994a_set_cartridge(path) != 0)
@@ -446,6 +454,7 @@ void bmti994a_idle(void)
 		last_sync_time = now;
 		write_back_disks(now);
 		sync_files();
+		bmti994a_check_usb_sticks();
 	}
 	if (request_power >= 0)
 		handle_requests();
@@ -563,6 +572,7 @@ void bmti994a_main(void)
 			frames_at_second = ti_frames();
 			match_display_rate();
 			sync_files();
+			bmti994a_check_usb_sticks();
 			show_network_address();
 		}
 		handle_requests();

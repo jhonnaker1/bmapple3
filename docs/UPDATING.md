@@ -47,15 +47,13 @@ To move to a newer TI-99/Sim:
 ## circle-stdlib (Circle and newlib)
 
 circle-stdlib is a submodule in `third_party/circle-stdlib`, pinned to the
-same revision BMC64 uses. `make_all.sh` applies the patches in `src/patches/`
-to Circle before building:
-
-- `circle_sysconfig_patch.diff` enables multi-core and the USB FIQ
-- `circle_linux_bug_patch.diff` turns off `BUG_ON`, whose checks in Circle's
-  Linux emulation (used by VCHIQ for display and sound) only allow core 0;
-  the emulator calls them from core 1, as BMC64 does
-- `circle_bolt_keyboard_patch.diff` adds Logitech Bolt keyboard support
-  (from BMC64)
+same revision BMC64 uses. `make_all.sh` resets Circle and circle-newlib
+(Circle's C library) and applies the patches in `src/patches/` to them
+before building: `circle_*.diff` to Circle (multi-core and the USB FIQ,
+`BUG_ON` off for VCHIQ on core 1, Logitech Bolt keyboards, the TCP receive
+window for the web UI's uploads, FatFs's fast seek) and `newlib_*.diff` to
+circle-newlib (fast seek in big files, 64-bit file positions). Each is
+described in `src/patches/README.md`.
 
 To update, move the submodule to a new circle-stdlib release, run
 `git submodule update --init --recursive`, then `./build_sdcard.sh`. If a

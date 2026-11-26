@@ -175,10 +175,12 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/port/ti_stateobject.cpp`| TI-99/Sim's stateobject.cpp, for every computer's number types |
 | `src/port/statusbar.c`       | The disk activity light                     |
 | `src/port/menu.c`, `osd.c`, `font_ti.h` | The menu, its on-screen display and font |
-| `src/port/fswrap.c`          | `stat()` of the SD card's root, which FatFs can't do (`--wrap=stat`) |
+| `src/port/fswrap.c`          | TI-99/Sim's file calls on the Pi (`--wrap`): `stat()` of the card's root, which FatFs can't do, and the USB sticks' folders |
+| `src/port/usbsticks.c`       | USB sticks in the menu's file browser; pulling one out takes its disks out |
 | `src/port/compat/`           | `endian.h`, and a header included before TI-99/Sim's files |
 | `src/port/ti99sim.mk`        | Which TI-99/Sim sources are built, and how  |
-| `src/patches/`               | Changes applied to Circle by `make_all.sh`  |
+| `src/patches/`               | Changes applied to Circle and circle-newlib by `make_all.sh` |
+| `src/pi45/`                  | Pi 5 fan control and power button           |
 | `sdcard/`                    | Files for the SD card                       |
 | `third_party/ti99sim`        | TI-99/Sim (submodule)                       |
 | `third_party/circle-stdlib`  | Circle and newlib (submodule)               |

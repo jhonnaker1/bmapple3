@@ -8,6 +8,7 @@
 #ifndef BMTI994A_PORT_H_
 #define BMTI994A_PORT_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifndef TRUE
@@ -77,6 +78,21 @@ void bmti994a_set_disk_activity(int on);
 void bmti994a_restart_machine(void);
 /* Switches the TI off and on. */
 void bmti994a_power_cycle(void);
+
+/* usbsticks.c: the USB sticks as the folders USB:, USB2: and USB3: in the
+   card's top folder. bmti994a_usb_path() writes the stick's own path for
+   one in those folders ("/USB:/x.dsk" is "USB:/x.dsk") and returns the
+   stick (0-2), or -1 for a path that isn't in them;
+   bmti994a_usb_stick_of() is the stick a disk's path is on, or -1;
+   bmti994a_usb_is_card_root() is whether a folder is the card's top one;
+   bmti994a_usb_folder(i) the folder of the i-th stick plugged in, or NULL.
+   bmti994a_check_usb_sticks(), once a second, takes out the disks on a
+   stick pulled out. */
+int bmti994a_usb_path(const char *path, char *out, size_t size);
+int bmti994a_usb_stick_of(const char *path);
+int bmti994a_usb_is_card_root(const char *path);
+const char *bmti994a_usb_folder(int i);
+void bmti994a_check_usb_sticks(void);
 /* A cartridge (.ctg, or a cartridge's ROM file) in the slot, kept in
    bmti994a.cfg; NULL takes it out. Returns 0, or -1 if it can't be used. */
 int bmti994a_set_cartridge(const char *path);

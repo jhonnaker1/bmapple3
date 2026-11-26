@@ -29,6 +29,7 @@ it available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
 - The Disk Controller with three drives, DSK1 to DSK3 (`.dsk` V9T9 and
   PC99 images, `.hfe`), written back to the card two seconds after the TI
   has used them
+- Cartridges and disks on the SD card or on up to three USB sticks
 - The Speech Synthesizer, mixed in with the sound chip, both made in step
   with the CPU
 - Frames locked to the display's refresh for perfectly smooth scrolling
@@ -63,8 +64,9 @@ Every Pi the family runs on: the **Raspberry Pi 4 Model B and Pi 400**
 the Pi Zero 2 W** (`kernel8-32.img`), the **Pi 2 Model B** (`kernel7.img`)
 and the **Pi Zero and Zero W** (`kernel.img`). The TI's 3 MHz TMS9900 is
 light work (on a Mac, TI-99/Sim runs it at more than a hundred times its
-real speed), but how fast each Pi runs it hasn't been measured yet: the
-menu shows the speed, as a percentage of the real machine's. On the Pi 4
+real speed). It has been run on a Pi 5; the other Pis haven't been tried
+yet, and how fast each runs it hasn't been measured: the menu shows the
+speed, as a percentage of the real machine's. On the Pi 4
 and 5 the display runs at the TI's exact refresh rate, and the CRT effect
 and smooth scaling are drawn by the 3D GPU. See [docs/PI4.md](docs/PI4.md)
 and [docs/PI5.md](docs/PI5.md).
@@ -141,6 +143,7 @@ src/port/roms_make.cpp     TI-99/Sim's .ctg files made from ROM dumps
 src/port/ti_support.cpp    TI-99/Sim's file finding, for the SD card
 src/port/statusbar.c       The disk activity light
 src/port/menu.c, osd.c     The menu, drawn in a TI-style font
+src/port/usbsticks.c       USB sticks in the menu's file browser (with fswrap.c)
 src/port/ti99sim.mk        TI-99/Sim's source list
 third_party/ti99sim        TI-99/Sim (submodule)
 third_party/circle-stdlib  Circle and newlib (submodule)

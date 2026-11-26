@@ -265,6 +265,28 @@ run powerkey 60 "" "$(key $POWER 100)160 quit\n"
 check_log powerkey "Shutting down" "the power key while the TI runs"
 check_log powerkey "power off requested" "the power key powers off"
 
+echo "USB sticks"
+# The sticks are usb/, usb2/ and usb3/ here; the card's top folder lists
+# a folder for each stick plugged in ("USB:"), and a path in it is the
+# stick's (src/port/fswrap.c, usbsticks.c).
+mkdir -p "$OUT/usbsticks/usb"
+: > "$OUT/usbsticks/usb/game.dsk"
+BMTI994A_USB=1 run usbsticks 60 "" '100 ls .\n101 stat ./USB:\n102 stat ./USB:/game.dsk\n103 ls ./USB:/\n104 stat ./USB2:\n300 usb 1 0\n360 ls .\n361 stat ./USB:\n400 quit\n'
+check_log usbsticks "ls \\.:.* USB:" "the card's top folder lists USB:"
+check_log usbsticks "frame 101: stat \\./USB:: dir" "USB: is a folder"
+check_log usbsticks "stat \\./USB:/game\\.dsk: file" "and /USB:/game.dsk the stick's file"
+check_log usbsticks "ls \\./USB:/: game\\.dsk" "the stick's folder lists its files"
+check_log usbsticks "stat \\./USB2:: missing" "no second stick, no USB2:"
+check_log usbsticks "frame 361: stat \\./USB:: missing" "the stick pulled out: USB: is gone"
+# The web UI starts a file on a stick by the stick's own path, "USB:/x.dsk";
+# it goes in as the card's folder for it, /USB:/x.dsk.
+BMTI994A_USB=1 run usbstart 60 "" '300 run USB:/game.dsk\n400 quit\n'
+check_log usbstart "Web UI: starting /USB:/game\\.dsk" "the web UI starts a disk on a stick as /USB:/game.dsk"
+
+echo "The shortest sound buffer (Pi 4 and 5)"
+BMTI994A_SOUND_MIN_MS=40 run soundmin 60 "audio_buffer_ms=20" '100 quit\n'
+check_log soundmin "sound buffer 20 ms is too short on this Pi; using 40 ms" "audio_buffer_ms=20 is raised to the board's 40 ms"
+
 # ---- With Texas Instruments' ROMs ------------------------------------------
 
 if [ -n "${BMTI994A_ROMS:-}" ]; then
@@ -337,6 +359,13 @@ EOF
         cp "$OUT/disk/disks/blank.dsk" "$OUT/disk2/disks/"
         run disk2 60 "dsk1=./disks/blank.dsk" "$(key $A 310)$(key 0x1e 400)$(lines 520 'OLD DSK1.RED' RUN)1300 shot run.ppm\n1301 quit\n" "$REAL"
         colour disk2 run $DKRED 200000 "OLD DSK1.RED loads it back, and it runs"
+        # A disk on a USB stick, in DSK1: pulling the stick out takes it out
+        # of the drive, and bmti994a.cfg keeps it for the next boot.
+        mkdir -p "$OUT/usbdisk/usb"
+        cp "$OUT/disk/disks/blank.dsk" "$OUT/usbdisk/usb/game.dsk"
+        BMTI994A_USB=1 run usbdisk 60 "dsk1=usb/game.dsk" '300 usb 1 0\n500 quit\n' "$REAL"
+        check_log usbdisk "DSK1 usb/game\\.dsk" "a disk on the stick goes in DSK1"
+        check_log usbdisk "USB stick USB: removed: 1 disk\\(s\\) taken out" "pulling the stick out takes it out"
     fi
 else
     echo "(Set BMTI994A_ROMS to a folder with the TI's ROMs to test TI BASIC too.)"

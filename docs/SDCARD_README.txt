@@ -20,6 +20,9 @@ Disks (with the Disk Controller's ROM): F12, Disks, DSK1, Insert a Disk,
 and choose an image (.dsk, .hfe). Disks the TI writes to are written back
 to the card.
 
+USB sticks (FAT, up to three): while one is in, it is the folder USB: in
+the card's top folder in the menu's file browser.
+
   F12        BMTI994A's menu       Alt          Fctn
   Caps Lock  Alpha Lock            Arrow keys   the cursor (Fctn E S D X)
   F1 to F9   Fctn 1 to 9           F10          Fctn = (QUIT)

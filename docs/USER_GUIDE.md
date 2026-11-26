@@ -71,6 +71,32 @@ dumps), `.hfe` or `.pc99`. In TI BASIC, `OLD DSK1.NAME` loads a program and
 `SAVE DSK1.NAME` saves one; cartridges like Editor/Assembler and
 Extended BASIC load programs from disks.
 
+TI's Disk Controller reads single density disks only, as on a real TI:
+single sided (90 KB images) and double sided (180 KB). A double density
+image (360 KB) gives `I/O ERROR 02`. Its files can often be copied onto a
+180 KB image on a PC, if they fit.
+
+Extended BASIC runs `DSK1.LOAD` by itself when it starts, if there is one;
+put a disk in DSK2 to get to its prompt first.
+
+## USB sticks
+
+Cartridges and disk images can also be on USB sticks (FAT32 or FAT16, up
+to three). While one is plugged in, the card's top folder in the menu's
+file browser has a folder for it: **USB:** for the first stick plugged in,
+then **USB2:** and **USB3:**. Go into it to choose a file on the stick;
+**..** at its top goes back to the card. A stick plugged in while the
+browser shows the card's top folder appears once the folder is opened
+again.
+
+A cartridge is read when it goes in (and made into a `.ctg` in the card's
+`cartridges` folder), so it stays in the slot when the stick is pulled out.
+Pulling a stick out takes the disks loaded from it out of their drives.
+What the TI writes to a disk reaches the stick two seconds after the disk
+drive stops, as on the card, so wait that long before pulling it out.
+`bmti994a.cfg` keeps the disks, so they go in again at the next boot if
+the stick is in.
+
 ## Saved states
 
 *Save State* keeps the whole machine (its memory, chips and CPU, the
@@ -228,7 +254,9 @@ The web UI has:
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
   Web UI** until the next reboot.
-- **Files**: browse the SD card; upload (or drag and drop) files into a
+- **Files**: browse the SD card and USB sticks (a button for each drive
+  while a stick is plugged in; reload the page after plugging one in);
+  upload (or drag and drop) files into a
   folder, download, rename, delete, and create folders. Clicking a
   cartridge (`.ctg`, or a cartridge's ROM file) **starts it**: it goes in
   the slot and the TI starts again; clicking a disk image puts it in DSK1.
@@ -276,7 +304,8 @@ edited from the web UI.
 | `sprite_limit`      | `0`, `1`                     | `1`      | At most four sprites on a line, as the TMS9918A (Video); `0` stops games flickering |
 | `volume`            | 0 to 100                     | `100`    | Sound volume |
 | `audio_out`         | `auto`, `hdmi`, `headphones` | `auto`   | Where the sound goes (`auto`: HDMI, or the headphone jack if the display takes no sound) |
-| `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up |
+| `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up (at least 40 on the Pi 5 and 32 on the Pi 4: a shorter one is raised to that, as their HDMI sound takes whole blocks) |
+| `task_time_us`      | microseconds                 | `1000` (Pi 4 and 5), `0` (older) | The least time the network, Wi-Fi and the web UI get each frame; `0` is one turn a frame |
 | `gpio_joysticks`    | `0`, `1`                     | `0`      | Joysticks on the GPIO header |
 | `joy1`, `joy2`      | `pad1`, `pad2`, `gpio1`, `gpio2`, `keys`, `none` | `pad1`, `pad2` | What the TI's joysticks are (Joysticks) |
 | `console`           | path                         | `TI-994A.ctg` | The console ROM cartridge (Machine, Console ROM) |
