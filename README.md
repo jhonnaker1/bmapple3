@@ -81,9 +81,9 @@ Every Pi the family runs on: the **Raspberry Pi 4 Model B and Pi 400**
 (`kernel_2712.img`, 64-bit), the **Raspberry Pi 3 Model B, B+ and A+ and
 the Pi Zero 2 W** (`kernel8-32.img`), the **Pi 2 Model B** (`kernel7.img`)
 and the **Pi Zero and Zero W** (`kernel.img`). The TRS-80's Z80 at 1.77 to
-4 MHz is light work. BMTRS80 hasn't been run on a Pi yet: it has been
-tested in the PC simulator (below). The menu shows the speed, as a
-percentage of the real machine's. On the Pi 4 and 5 the display runs at
+4 MHz is light work. It has been run on a Pi 5 and a Pi 4, every model
+at full speed; the Pi Zero, Zero 2 W, 2 and 3 haven't been tried yet. The
+menu shows the speed, as a percentage of the real machine's. On the Pi 4 and 5 the display runs at
 60 Hz, and the CRT effect and smooth scaling are drawn by the 3D GPU. See
 [docs/PI4.md](docs/PI4.md) and [docs/PI5.md](docs/PI5.md).
 
