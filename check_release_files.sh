@@ -22,7 +22,7 @@
 # release files, and --release, which also refuses a kernel built with
 # uncommitted changes.
 #
-# Modified for BMApple2, BMAtariST and BMTI994A.
+# Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 #
 # Checks that a staged SD card (build_sdcard.sh's build/sdcard by default)
 # has everything a release needs, as BMC64's check_release_files.sh does.
@@ -79,7 +79,8 @@ REQUIRED_FILES=(
     "LICENSE.txt"
     "README.txt"
     "licenses/README.txt"
-    "licenses/ti99sim.txt"
+    "licenses/sdltrs.txt"
+    "licenses/ldos.txt"
     "licenses/Apache-2.0.txt"
     "licenses/crt-pi.txt"
     "licenses/GPL-2.0.txt"
@@ -115,9 +116,14 @@ REQUIRED_FILES=(
 
     # User folders: the READMEs keep them in zip files
     "roms/README.txt"
-    "cartridges/README.txt"
     "disks/README.txt"
-    "snapshots/README.txt"
+    "disks/ld1-531.dsk"
+    "disks/ld3-531.dsk"
+    "programs/README.txt"
+    "cassettes/README.txt"
+    "harddisks/README.txt"
+    "states/README.txt"
+    "printer/README.txt"
 )
 
 RELEASE=0
@@ -182,7 +188,7 @@ done
 
 # The kernels must be this version (and for a release, built from committed
 # files).
-version="BMTI994A $("$SRC_DIR/tools/version.sh" --semver) ($("$SRC_DIR/tools/version.sh" --git),"
+version="BMTRS80 $("$SRC_DIR/tools/version.sh" --semver) ($("$SRC_DIR/tools/version.sh" --git),"
 kernels_found=0
 for kernel in "${KERNELS[@]}"
 do
@@ -202,7 +208,7 @@ do
         echo "$kernel is not \"$version ...\": rebuild it"
         problems=1
     fi
-    if [ "$RELEASE" -eq 1 ] && grep -qaE "BMTI994A [^ ]+ \([0-9a-f]+-dirty," "$path"
+    if [ "$RELEASE" -eq 1 ] && grep -qaE "BMTRS80 [^ ]+ \([0-9a-f]+-dirty," "$path"
     then
         echo "$kernel was built with uncommitted changes (-dirty)"
         problems=1

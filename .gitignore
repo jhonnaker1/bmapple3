@@ -10,7 +10,7 @@ build/
 .board
 
 # Release archives
-bmti994a-*.zip
+bmtrs80-*.zip
 
 # PC test harness
 tools/hostsim/build/

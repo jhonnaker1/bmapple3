@@ -1,14 +1,15 @@
 /*
- * menu.c - the BMTI994A menu.
+ * menu.c - the BMTRS80 menu.
  *
- * F12, a gamepad's Home button or Select+Start open it. Everything about
- * the emulated TI (the cartridge, the disks, saved states, the console ROM,
- * the TV standard, the peripherals, the joysticks) and BMTI994A's own
- * settings (video, sound, network, power), all kept in bmti994a.cfg.
+ * F12, a gamepad's Home button or Select+Start open it. The TRS-80's
+ * disks, programs and cassettes, saved states, the model and the joystick,
+ * and BMTRS80's own settings (video, sound, network, power), kept in
+ * bmtrs80.cfg. SDLTRS's own settings (its menu, F7, which this one opens
+ * too) are kept in bmtrs80.t8c.
  *
  * From BMCoco's, BMApple2's and BMAtariST's menu.c.
  *
- * This file is part of BMTI994A, a bare metal TI-99/4A emulator for the
+ * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -21,12 +22,11 @@
 #include <time.h>
 
 #include "../host.h"
-#include "bmti994a.h"
+#include "bmtrs80.h"
 #include "osd.h"
-#include "ti_machine.h"
 
-#ifndef BMTI994A_VERSION
-#define BMTI994A_VERSION "dev"
+#ifndef BMTRS80_VERSION
+#define BMTRS80_VERSION "dev"
 #endif
 
 #define WPA_CONFIG "wpa_supplicant.conf"
@@ -36,14 +36,14 @@ static int reboot_needed;
 
 /* Where the file browser was last for each kind of file ("" until it's
    first used). */
-static char cart_dir[256], disk_dir[256];
+static char disk_dir[256], prog_dir[256], cas_dir[256];
 
 /* ---- Settings ---------------------------------------------------------- */
 
 static void save_setting(const char *name, const char *value)
 {
 	if (!host_option_set(name, value) || !host_options_save())
-		osd_message("Cannot save bmti994a.cfg", TRUE);
+		osd_message("Cannot save bmtrs80.cfg", TRUE);
 }
 
 static void save_setting_int(const char *name, int value)
@@ -55,7 +55,7 @@ static void save_setting_int(const char *name, int value)
 
 static int setting_on(const char *name, int default_value)
 {
-	return bmti994a_setting_on(name, default_value);
+	return bmtrs80_setting_on(name, default_value);
 }
 
 static unsigned check(int on)
@@ -65,8 +65,8 @@ static unsigned check(int on)
 
 static void power(int off)
 {
-	bmti994a_request_power(off);
-	bmti994a_idle();
+	bmtrs80_request_power(off);
+	bmtrs80_idle();
 }
 
 static const char *base_name(const char *path)
@@ -81,65 +81,14 @@ static int browse(const char *title, char *dir_state, size_t dir_size, const cha
                   const char *const exts[], char *path, size_t size)
 {
 	if (dir_state[0] == '\0')
-		bmti994a_card_path(dir_state, dir_size, dir, "");
+		bmtrs80_card_path(dir_state, dir_size, dir, "");
 	return osd_browse(title, dir_state, dir_size, exts, path, size);
-}
-
-/* ---- The cartridge ---------------------------------------------------------- */
-
-static const char *const cart_exts[] = {"ctg", "bin", NULL};
-
-static const char *cartridge_text(void)
-{
-	const char *title = ti_cartridge_title();
-	const char *path = ti_cartridge_path();
-	if (path[0] == '\0')
-		return "(none)";
-	return title[0] ? title : base_name(path);
-}
-
-static int cartridge_menu(void)
-{
-	enum { C_INSERT, C_REMOVE };
-	int sel = 1;
-	for (;;) {
-		struct osd_item items[] = {
-			{"Cartridge", cartridge_text(), OSD_ITEM_LABEL, -1},
-			{"Insert a Cartridge...", NULL, OSD_ITEM_SUBMENU, C_INSERT},
-			{"Take the Cartridge Out", NULL, 0, C_REMOVE},
-			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"Cartridges are TI-99/Sim's .ctg files,", NULL, OSD_ITEM_LABEL, -1},
-			{"or ROM files: name-C.bin (or -8 -9)", NULL, OSD_ITEM_LABEL, -1},
-			{"with name-G.bin and name-D.bin, if the", NULL, OSD_ITEM_LABEL, -1},
-			{"cartridge has them. The TI starts", NULL, OSD_ITEM_LABEL, -1},
-			{"again with the cartridge.", NULL, OSD_ITEM_LABEL, -1},
-		};
-		char path[512];
-		int chosen = osd_menu("Cartridge", items, sizeof items / sizeof items[0], &sel);
-		switch (chosen) {
-		case C_INSERT:
-			if (!browse("Insert a Cartridge", cart_dir, sizeof cart_dir, "cartridges",
-			            cart_exts, path, sizeof path))
-				break;
-			if (bmti994a_set_cartridge(path) != 0) {
-				osd_message("That isn't a cartridge (or its files can't be read).", TRUE);
-				break;
-			}
-			return TRUE;
-		case C_REMOVE:
-			bmti994a_set_cartridge(NULL);
-			return TRUE;
-		default:
-			return FALSE;
-		}
-		if (osd_closing())
-			return FALSE;
-	}
 }
 
 /* ---- Disks ----------------------------------------------------------------- */
 
-static const char *const disk_exts[] = {"dsk", "pc99", "hfe", "tidisk", NULL};
+/* SDLTRS's floppy images: JV1, JV3 and DMK, whatever they are called. */
+static const char *const disk_exts[] = {"dsk", "dmk", "jv1", "jv3", "dsk", NULL};
 
 static void drive_menu(int drive)
 {
@@ -147,7 +96,7 @@ static void drive_menu(int drive)
 	int sel = 1;
 	for (;;) {
 		char title[32];
-		const char *name = ti_disk_path(drive);
+		const char *name = bmtrs80_disk(drive);
 		struct osd_item items[] = {
 			{"Disk", name[0] ? base_name(name) : "(empty)", OSD_ITEM_LABEL, -1},
 			{"Insert a Disk...", NULL, OSD_ITEM_SUBMENU, D_INSERT},
@@ -155,18 +104,18 @@ static void drive_menu(int drive)
 		};
 		char path[512];
 		int chosen;
-		snprintf(title, sizeof title, "Disk Drive DSK%d", drive + 1);
+		snprintf(title, sizeof title, "Disk Drive :%d", drive);
 		chosen = osd_menu(title, items, sizeof items / sizeof items[0], &sel);
 		switch (chosen) {
 		case D_INSERT:
 			if (!browse("Insert a Disk", disk_dir, sizeof disk_dir, "disks", disk_exts, path,
 			            sizeof path))
 				break;
-			if (bmti994a_set_disk(drive, path) != 0)
+			if (bmtrs80_set_disk(drive, path) != 0)
 				osd_message("Cannot use that disk image.", TRUE);
 			return;
 		case D_EJECT:
-			bmti994a_set_disk(drive, NULL);
+			bmtrs80_set_disk(drive, NULL);
 			return;
 		default:
 			return;
@@ -176,119 +125,172 @@ static void drive_menu(int drive)
 	}
 }
 
-static void disks_menu(void)
+/* Returns TRUE if the TRS-80 was started again (the menu then closes). */
+static int disks_menu(void)
 {
+	enum { D_BASIC = 10, D_AUTO_DOS };
 	int sel = 0;
 	for (;;) {
-		const char *d[TI_DRIVES];
+		static const char *const labels[BMTRS80_DRIVES] = {"Drive :0", "Drive :1", "Drive :2",
+		                                                   "Drive :3"};
 		int i, n = 0, chosen;
 		struct osd_item items[12];
-		for (i = 0; i < TI_DRIVES; i++) {
-			static const char *const labels[TI_DRIVES] = {"DSK1", "DSK2", "DSK3"};
-			d[i] = ti_disk_path(i);
-			items[n++] = (struct osd_item){labels[i], d[i][0] ? base_name(d[i]) : "(empty)",
+		for (i = 0; i < BMTRS80_DRIVES; i++) {
+			const char *d = bmtrs80_disk(i);
+			items[n++] = (struct osd_item){labels[i], d[0] ? base_name(d) : "(empty)",
 			                               OSD_ITEM_SUBMENU, i};
 		}
+		items[n++] = (struct osd_item){"Start in BASIC (no disk)", NULL, 0, D_BASIC};
+		items[n++] = (struct osd_item){"Put the Model's DOS in Drive :0", NULL,
+		                               check(bmtrs80_auto_dos()), D_AUTO_DOS};
 		items[n++] = (struct osd_item){"", NULL, OSD_ITEM_LABEL, -1};
-		if (ti_has_disk_controller()) {
-			items[n++] = (struct osd_item){"Disks the TI writes to are written", NULL,
-			                               OSD_ITEM_LABEL, -1};
-			items[n++] = (struct osd_item){"back to the card two seconds later.", NULL,
-			                               OSD_ITEM_LABEL, -1};
-		} else {
-			items[n++] = (struct osd_item){"There is no Disk Controller: copy its", NULL,
-			                               OSD_ITEM_LABEL, -1};
-			items[n++] = (struct osd_item){"ROM (disk.bin) to the roms folder, or", NULL,
-			                               OSD_ITEM_LABEL, -1};
-			items[n++] = (struct osd_item){"switch it on (Machine).", NULL, OSD_ITEM_LABEL, -1};
-		}
+		items[n++] = (struct osd_item){"The TRS-80 starts from the disk in", NULL,
+		                               OSD_ITEM_LABEL, -1};
+		items[n++] = (struct osd_item){"drive :0: its DOS (LDOS or LS-DOS)", NULL,
+		                               OSD_ITEM_LABEL, -1};
+		items[n++] = (struct osd_item){"when it's empty, unless that's off.", NULL,
+		                               OSD_ITEM_LABEL, -1};
+		items[n++] = (struct osd_item){"Hard disks are in SDLTRS's menu (F7).", NULL,
+		                               OSD_ITEM_LABEL, -1};
 		chosen = osd_menu("Disks", items, n, &sel);
 		if (chosen < 0)
-			return;
+			return FALSE;
+		if (chosen == D_BASIC) {
+			if (bmtrs80_model() == 5) {
+				osd_message("The Model 4P has no BASIC in ROM: it starts only from a disk.",
+				            TRUE);
+				continue;
+			}
+			bmtrs80_start_basic();
+			return TRUE;
+		}
+		if (chosen == D_AUTO_DOS) {
+			bmtrs80_set_auto_dos(!bmtrs80_auto_dos());
+			continue;
+		}
 		drive_menu(chosen);
 		if (osd_closing())
-			return;
+			return FALSE;
+	}
+}
+
+/* ---- Programs and cassettes ------------------------------------------------ */
+
+static const char *const cmd_exts[] = {"cmd", NULL};
+static const char *const cas_exts[] = {"cas", "cpt", "wav", NULL};
+
+/* Returns TRUE if a program was started (the menu then closes). */
+static int programs_menu(void)
+{
+	enum { P_CMD, P_CAS, P_CAS_OUT };
+	int sel = 0;
+	for (;;) {
+		struct osd_item items[] = {
+			{"Run a Program (.cmd)...", NULL, OSD_ITEM_SUBMENU, P_CMD},
+			{"Insert a Cassette...", NULL, OSD_ITEM_SUBMENU, P_CAS},
+			{"Take the Cassette Out", NULL, 0, P_CAS_OUT},
+			{"", NULL, OSD_ITEM_LABEL, -1},
+			{"A .cmd program is loaded into memory", NULL, OSD_ITEM_LABEL, -1},
+			{"and run, without a disk. A cassette", NULL, OSD_ITEM_LABEL, -1},
+			{"(.cas, .cpt or .wav) is read when the", NULL, OSD_ITEM_LABEL, -1},
+			{"TRS-80 loads from tape (CLOAD).", NULL, OSD_ITEM_LABEL, -1},
+		};
+		char path[512];
+		int chosen = osd_menu("Programs and Cassettes", items, sizeof items / sizeof items[0],
+		                      &sel);
+		switch (chosen) {
+		case P_CMD:
+			if (!browse("Run a Program", prog_dir, sizeof prog_dir, "programs", cmd_exts, path,
+			            sizeof path))
+				break;
+			if (bmtrs80_run_cmd(path) != 0) {
+				osd_message("That isn't a TRS-80 program.", TRUE);
+				break;
+			}
+			return TRUE;
+		case P_CAS:
+			if (!browse("Insert a Cassette", cas_dir, sizeof cas_dir, "cassettes", cas_exts,
+			            path, sizeof path))
+				break;
+			if (bmtrs80_set_cassette(path) != 0)
+				osd_message("Cannot use that cassette.", TRUE);
+			else
+				osd_notify("The cassette is in");
+			return FALSE;
+		case P_CAS_OUT:
+			bmtrs80_set_cassette(NULL);
+			return FALSE;
+		default:
+			return FALSE;
+		}
+		if (osd_closing())
+			return FALSE;
 	}
 }
 
 /* ---- Machine ------------------------------------------------------------------ */
 
-static const char *console_text(void)
-{
-	const char *path = bmti994a_default_console();
-	int n;
-	if (path == NULL)
-		return "(none)";
-	for (n = 0; n < bmti994a_console_count(); n++)
-		if (strcmp(bmti994a_console_path(n), path) == 0)
-			return bmti994a_console_name(n);
-	return base_name(path);
-}
+static const int models[] = {1, 3, 4, 5};
+#define MODELS 4
 
-/* Returns TRUE if the TI was started again. */
+/* Returns TRUE if the TRS-80 started again. */
 static int machine_menu(void)
 {
-	enum { M_CONSOLE, M_TV, M_SPEECH, M_DISK, M_ALPHA };
-	static const char *const tvs[] = {"NTSC (59.94 Hz)", "PAL (50 Hz)", NULL};
+	enum { M_MODEL, M_TURBO, M_SDLTRS, M_SAVE };
 	int sel = 0, restarted = FALSE;
 	for (;;) {
-		int speech = bmti994a_have_speech_rom(), disk = bmti994a_have_disk_rom();
+		char rom[48];
+		int m = bmtrs80_model();
 		struct osd_item items[] = {
-			{"Console ROM", console_text(), OSD_ITEM_SUBMENU, M_CONSOLE},
-			{"TV Standard", tvs[setting_on("pal", FALSE)], OSD_ITEM_SUBMENU, M_TV},
-			{speech ? "Speech Synthesizer" : "Speech (no spchrom.bin)", NULL,
-			 speech ? check(setting_on("speech", TRUE)) : OSD_ITEM_LABEL, M_SPEECH},
-			{disk ? "Disk Controller" : "Disk Controller (no ROM)", NULL,
-			 disk ? check(setting_on("disk_controller", TRUE)) : OSD_ITEM_LABEL, M_DISK},
-			{"Alpha Lock Down", NULL, check(bmti994a_alpha_lock()), M_ALPHA},
+			{"Model", bmtrs80_model_name(m), OSD_ITEM_SUBMENU, M_MODEL},
+			{"ROM", rom, OSD_ITEM_LABEL, -1},
+			{"Turbo (as fast as it goes)", NULL, check(bmtrs80_turbo()), M_TURBO},
+			{"More Settings (SDLTRS, F7)", NULL, OSD_ITEM_SUBMENU, M_SDLTRS},
+			{"Keep These Settings", NULL, 0, M_SAVE},
 			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"Changes here start the TI again. The", NULL, OSD_ITEM_LABEL, -1},
-			{"ROMs are in the card's roms folder", NULL, OSD_ITEM_LABEL, -1},
-			{"(roms/README.txt). Caps Lock is the", NULL, OSD_ITEM_LABEL, -1},
-			{"TI's Alpha Lock.", NULL, OSD_ITEM_LABEL, -1},
+			{"A new model starts afresh. The ROMs", NULL, OSD_ITEM_LABEL, -1},
+			{"are in the card's roms folder", NULL, OSD_ITEM_LABEL, -1},
+			{"(roms/README.txt); the Model 4P has", NULL, OSD_ITEM_LABEL, -1},
+			{"a free one of its own. SDLTRS's menu", NULL, OSD_ITEM_LABEL, -1},
+			{"has the memory, the clones, hard disks", NULL, OSD_ITEM_LABEL, -1},
+			{"and the rest; Keep These Settings", NULL, OSD_ITEM_LABEL, -1},
+			{"saves them all in bmtrs80.t8c.", NULL, OSD_ITEM_LABEL, -1},
 		};
-		const char *names[17];
-		int chosen = osd_menu("Machine", items, sizeof items / sizeof items[0], &sel), i, n;
+		const char *names[MODELS + 1];
+		int chosen, i, current = 0;
+		if (bmtrs80_have_rom(m))
+			snprintf(rom, sizeof rom, "%s", base_name(bmtrs80_rom_path(m)));
+		else
+			snprintf(rom, sizeof rom, m == 5 ? "Free boot ROM (SDLTRS)" : "(none: see README)");
+		chosen = osd_menu("Machine", items, sizeof items / sizeof items[0], &sel);
 		switch (chosen) {
-		case M_CONSOLE:
-			n = bmti994a_console_count();
-			if (n == 0) {
-				osd_message("There are no console ROMs in the roms folder.", TRUE);
-				break;
+		case M_MODEL:
+			for (i = 0; i < MODELS; i++) {
+				names[i] = bmtrs80_model_name(models[i]);
+				if (models[i] == m)
+					current = i;
 			}
-			if (n > 16)
-				n = 16;
-			for (i = 0; i < n; i++)
-				names[i] = bmti994a_console_name(i);
-			names[n] = NULL;
-			i = osd_choose("Console ROM", names, 0);
-			if (i >= 0) {
-				save_setting("console", bmti994a_console_path(i));
-				bmti994a_restart_machine();
+			names[MODELS] = NULL;
+			i = osd_choose("Model", names, current);
+			if (i >= 0 && models[i] != m) {
+				bmtrs80_set_model(models[i]);
+				bmtrs80_save_sdltrs_settings();
 				restarted = TRUE;
 			}
 			break;
-		case M_TV:
-			i = osd_choose("TV Standard", tvs, setting_on("pal", FALSE));
-			if (i >= 0 && i != setting_on("pal", FALSE)) {
-				save_setting("pal", i ? "1" : "0");
-				bmti994a_restart_machine();
-				restarted = TRUE;
-			}
+		case M_TURBO:
+			bmtrs80_set_turbo(!bmtrs80_turbo());
 			break;
-		case M_SPEECH:
-			save_setting("speech", setting_on("speech", TRUE) ? "0" : "1");
-			bmti994a_restart_machine();
-			restarted = TRUE;
+		case M_SDLTRS:
+			osd_close();
+			bmtrs80_sdltrs_menu();
+			osd_open();
 			break;
-		case M_DISK:
-			save_setting("disk_controller", setting_on("disk_controller", TRUE) ? "0" : "1");
-			bmti994a_restart_machine();
-			restarted = TRUE;
-			break;
-		case M_ALPHA:
-			bmti994a_set_alpha_lock(!bmti994a_alpha_lock());
-			save_setting("alpha_lock", bmti994a_alpha_lock() ? "1" : "0");
+		case M_SAVE:
+			if (bmtrs80_save_sdltrs_settings() == 0)
+				osd_notify("Settings kept in bmtrs80.t8c");
+			else
+				osd_message("Cannot write bmtrs80.t8c", TRUE);
 			break;
 		default:
 			return restarted;
@@ -298,51 +300,37 @@ static int machine_menu(void)
 	}
 }
 
-/* ---- Joysticks ----------------------------------------------------------- */
+/* ---- Joystick ----------------------------------------------------------- */
 
-static void joysticks_menu(void)
+static void joystick_menu(void)
 {
 	int sel = 0;
 	for (;;) {
 		const char *names[JOY_SOURCES + 1];
 		struct osd_item items[] = {
-			{"Joystick 1", bmti994a_joystick_source_name(bmti994a_joystick_source(0)),
+			{"Joystick", bmtrs80_joystick_source_name(bmtrs80_joystick_source()),
 			 OSD_ITEM_SUBMENU, 0},
-			{"Joystick 2", bmti994a_joystick_source_name(bmti994a_joystick_source(1)),
-			 OSD_ITEM_SUBMENU, 1},
 			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"Gamepads: A or B fires, X is Space,", NULL, OSD_ITEM_LABEL, -1},
-			{"Y and Start are Enter, the shoulder", NULL, OSD_ITEM_LABEL, -1},
-			{"buttons type 1 and 2.", NULL, OSD_ITEM_LABEL, -1},
-			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"Most one player games use joystick 1.", NULL, OSD_ITEM_LABEL, -1},
+			{"The TRS-80's joystick (an Alpha", NULL, OSD_ITEM_LABEL, -1},
+			{"Products one). Gamepads: A or B fires,", NULL, OSD_ITEM_LABEL, -1},
+			{"X is Space, Y and Start are Enter. The", NULL, OSD_ITEM_LABEL, -1},
+			{"numeric keypad moves it too (0 fires).", NULL, OSD_ITEM_LABEL, -1},
 		};
-		int chosen = osd_menu("Joysticks", items, sizeof items / sizeof items[0], &sel), i;
+		int chosen = osd_menu("Joystick", items, sizeof items / sizeof items[0], &sel), i;
 		if (chosen < 0)
 			return;
 		for (i = 0; i < JOY_SOURCES; i++)
-			names[i] = bmti994a_joystick_source_name(i);
+			names[i] = bmtrs80_joystick_source_name(i);
 		names[JOY_SOURCES] = NULL;
-		i = osd_choose(chosen ? "Joystick 2" : "Joystick 1", names,
-		               bmti994a_joystick_source(chosen));
+		i = osd_choose("Joystick", names, bmtrs80_joystick_source());
 		if (i >= 0)
-			bmti994a_set_joystick_source(chosen, i);
+			bmtrs80_set_joystick_source(i);
 		if (osd_closing())
 			return;
 	}
 }
 
 /* ---- Video -------------------------------------------------------------- */
-
-static const char *vsync_mode(void)
-{
-	const char *mode = host_option("vsync", "auto");
-	if (strcmp(mode, "on") == 0 || strcmp(mode, "1") == 0)
-		return "On";
-	if (strcmp(mode, "off") == 0 || strcmp(mode, "0") == 0)
-		return "Off";
-	return bmti994a_vsync_locked() ? "Auto (locked)" : "Auto (timer)";
-}
 
 /* The picture's height as a percentage of the screen's (the scale option):
    less for a TV that cuts off the edges (overscan). From BMCoco. */
@@ -372,13 +360,12 @@ static void choose_screen_size(void)
 		return;
 	snprintf(text, sizeof text, "%d.%02d", sizes[i] / 100, sizes[i] % 100);
 	save_setting("scale", text);
-	bmti994a_video_settings_changed();
+	bmtrs80_video_settings_changed();
 }
 
 static void video_menu(void)
 {
-	enum { V_SIZE, V_VSYNC, V_RESOLUTION, V_SHADER, V_CURVATURE, V_SMOOTH,
-	       V_ACTIVITY, V_PALETTE, V_SPRITES };
+	enum { V_SIZE, V_RESOLUTION, V_SHADER, V_CURVATURE, V_SMOOTH, V_ACTIVITY, V_PALETTE };
 	/* The Pi 5 only: its firmware ignores hdmi_mode (from BMA800XL). */
 	static const char *const resolutions[] = {"auto", "1920x1080", "1280x720", NULL};
 	static const char *const resolution_names[] = {"Auto", "1920x1080", "1280x720", NULL};
@@ -393,25 +380,22 @@ static void video_menu(void)
 				res_index = k;
 		struct osd_item items[] = {
 			{"Screen Size", size_text, OSD_ITEM_SUBMENU, V_SIZE},
-			{"Frame Lock", vsync_mode(), OSD_ITEM_SUBMENU, V_VSYNC},
 			{"Resolution", resolution_names[res_index], OSD_ITEM_SUBMENU, V_RESOLUTION},
 			{"CRT Effect (reboot)", NULL, check(setting_on("crt_shader", FALSE)), V_SHADER},
 			{"CRT Curvature (reboot)", NULL, check(setting_on("crt_curvature", FALSE)), V_CURVATURE},
 			{"Smooth Scaling (reboot)", NULL, check(setting_on("smooth", FALSE)), V_SMOOTH},
-			{"Show Disk Activity", NULL, check(bmti994a_disk_activity()), V_ACTIVITY},
-			{"Colours", bmti994a_palette_name(bmti994a_palette()), OSD_ITEM_SUBMENU, V_PALETTE},
-			{"Four Sprites a Line (as the TI)", NULL, check(setting_on("sprite_limit", TRUE)),
-			 V_SPRITES},
+			{"Show Disk Lights", NULL, check(bmtrs80_disk_activity()), V_ACTIVITY},
+			{"Monitor", bmtrs80_palette_name(bmtrs80_palette()), OSD_ITEM_SUBMENU, V_PALETTE},
 			{"", NULL, OSD_ITEM_LABEL, -1},
 			{"If your TV cuts off the edges, make", NULL, OSD_ITEM_LABEL, -1},
-			{"the Screen Size smaller. Without the", NULL, OSD_ITEM_LABEL, -1},
-			{"sprite limit, games don't flicker.", NULL, OSD_ITEM_LABEL, -1},
+			{"the Screen Size smaller. SDLTRS's menu", NULL, OSD_ITEM_LABEL, -1},
+			{"(F7) has its colours and characters.", NULL, OSD_ITEM_LABEL, -1},
 		};
 		int chosen, i;
 		n_items = sizeof(items) / sizeof(items[0]);
 		if (!host_display_resolution_choice()) {
 			/* Resolution is only for the Pi 5 (with video_driver=kms). */
-			for (k = 2; k < n_items - 1; k++)
+			for (k = 1; k < n_items - 1; k++)
 				items[k] = items[k + 1];
 			n_items--;
 		}
@@ -421,48 +405,30 @@ static void video_menu(void)
 			choose_screen_size();
 			break;
 		case V_PALETTE: {
-			const char *names[BMTI994A_PALETTES + 1];
-			for (k = 0; k < BMTI994A_PALETTES; k++)
-				names[k] = bmti994a_palette_name(k);
-			names[BMTI994A_PALETTES] = NULL;
-			i = osd_choose("Colours", names, bmti994a_palette());
+			const char *names[BMTRS80_PALETTES + 1];
+			for (k = 0; k < BMTRS80_PALETTES; k++)
+				names[k] = bmtrs80_palette_name(k);
+			names[BMTRS80_PALETTES] = NULL;
+			i = osd_choose("Monitor", names, bmtrs80_palette());
 			if (i >= 0)
-				bmti994a_set_palette(i);
+				bmtrs80_set_palette(i);
 			break;
 		}
-		case V_SPRITES:
-			save_setting("sprite_limit", setting_on("sprite_limit", TRUE) ? "0" : "1");
-			ti_set_sprite_limit(setting_on("sprite_limit", TRUE));
-			break;
 		case V_ACTIVITY:
-			save_setting("disk_activity", bmti994a_disk_activity() ? "0" : "1");
-			bmti994a_set_disk_activity(!bmti994a_disk_activity());
+			save_setting("disk_activity", bmtrs80_disk_activity() ? "0" : "1");
+			bmtrs80_set_disk_activity(!bmtrs80_disk_activity());
 			break;
 		case V_RESOLUTION:
 			i = osd_choose("Resolution", resolution_names, res_index);
 			if (i >= 0 && i != res_index) {
 				save_setting("resolution", resolutions[i]);
-				bmti994a_display_mode_changed();
+				bmtrs80_display_mode_changed();
 			}
 			break;
 		case V_CURVATURE:
 			save_setting("crt_curvature", setting_on("crt_curvature", FALSE) ? "0" : "1");
 			reboot_needed = TRUE;
 			break;
-		case V_VSYNC: {
-			static const char *const choices[] = {
-				"Automatic", "On: follow the display", "Off: keep exact time", NULL
-			};
-			static const char *const values[] = {"auto", "on", "off"};
-			const char *mode = host_option("vsync", "auto");
-			int current = strcmp(mode, "on") == 0 ? 1 : strcmp(mode, "off") == 0 ? 2 : 0;
-			i = osd_choose("Frame Lock", choices, current);
-			if (i >= 0) {
-				save_setting("vsync", values[i]);
-				bmti994a_video_settings_changed();
-			}
-			break;
-		}
 		case V_SHADER:
 			save_setting("crt_shader", setting_on("crt_shader", FALSE) ? "0" : "1");
 			reboot_needed = TRUE;
@@ -498,15 +464,15 @@ static void sound_menu(void)
 			{"Output (reboot)", output_names[out_index], OSD_ITEM_SUBMENU, S_OUTPUT},
 		};
 		int chosen, i;
-		if (bmti994a_volume() == 0)
+		if (bmtrs80_volume() == 0)
 			snprintf(volume, sizeof volume, "Off");
 		else
-			snprintf(volume, sizeof volume, "%d%%", bmti994a_volume());
+			snprintf(volume, sizeof volume, "%d%%", bmtrs80_volume());
 		chosen = osd_menu("Sound", items, sizeof(items) / sizeof(items[0]), &sel);
 		if (chosen == S_VOLUME) {
-			i = osd_choose("Volume", volumes, (100 - bmti994a_volume() + 5) / 10);
+			i = osd_choose("Volume", volumes, (100 - bmtrs80_volume() + 5) / 10);
 			if (i >= 0)
-				bmti994a_set_volume(100 - i * 10);
+				bmtrs80_set_volume(100 - i * 10);
 			continue;
 		}
 		if (chosen != S_OUTPUT)
@@ -525,7 +491,7 @@ static char wifi_ssid[33], wifi_psk[64], wifi_country[3];
 
 static void wpa_path(char *path, size_t size)
 {
-	const char *root = bmti994a_sd_root();
+	const char *root = bmtrs80_sd_root();
 	size_t len = strlen(root);
 	snprintf(path, size, "%s%s%s", root, len > 0 && root[len - 1] == '/' ? "" : "/", WPA_CONFIG);
 }
@@ -750,33 +716,26 @@ static void network_menu(void)
 
 /* ---- Saved states --------------------------------------------------------- */
 
-/* Four slots, snapshots/state1.img to state4.img on the card: ti99sim's
-   memory image files (the whole TI: memory, chips, CPU, the cartridge and
-   the disks in the drives). */
-#define STATE_SLOTS 4
-
-static void state_path(int slot, char *path, size_t size)
-{
-	char name[24];
-	snprintf(name, sizeof name, "state%d.img", slot + 1);
-	bmti994a_card_path(path, size, "snapshots", name);
-}
+/* Ten slots, states/state0.t8s to state9.t8s on the card: SDLTRS's state
+   files (the whole TRS-80, with the names of the disks in its drives). */
+#define STATE_SLOTS 10
 
 /* "Slot 2: 2026-10-20 19:31", or "Slot 2: (empty)". */
 static void state_label(int slot, char *text, size_t size)
 {
-	char path[256];
+	char path[256], name[24];
 	struct stat st;
-	state_path(slot, path, sizeof path);
+	snprintf(name, sizeof name, "state%d.t8s", slot);
+	bmtrs80_card_path(path, sizeof path, "states", name);
 	if (stat(path, &st) == 0) {
 		struct tm *t = localtime(&st.st_mtime);
 		if (t != NULL)
-			snprintf(text, size, "Slot %d: %04d-%02d-%02d %02d:%02d", slot + 1,
-			         t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min);
+			snprintf(text, size, "Slot %d: %04d-%02d-%02d %02d:%02d", slot, t->tm_year + 1900,
+			         t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min);
 		else
-			snprintf(text, size, "Slot %d: saved", slot + 1);
+			snprintf(text, size, "Slot %d: saved", slot);
 	} else {
-		snprintf(text, size, "Slot %d: (empty)", slot + 1);
+		snprintf(text, size, "Slot %d: (empty)", slot);
 	}
 }
 
@@ -785,8 +744,6 @@ static int states_menu(int load)
 {
 	char labels[STATE_SLOTS][48];
 	const char *choices[STATE_SLOTS + 1];
-	char path[256], dir[256];
-	struct stat st;
 	int i;
 	for (i = 0; i < STATE_SLOTS; i++) {
 		state_label(i, labels[i], sizeof labels[i]);
@@ -796,36 +753,21 @@ static int states_menu(int load)
 	i = osd_choose(load ? "Load State" : "Save State", choices, 0);
 	if (i < 0)
 		return FALSE;
-	state_path(i, path, sizeof path);
 	if (load) {
-		if (stat(path, &st) != 0) {
+		if (!bmtrs80_state_exists(i)) {
 			osd_message("That slot is empty.", TRUE);
 			return FALSE;
 		}
-		printf("BMTI994A: loading %s\n", path);
-		if (ti_load_state(path) != 0) {
+		if (bmtrs80_load_state(i) != 0) {
 			osd_message("That state can't be loaded.", TRUE);
 			return FALSE;
 		}
-		printf("BMTI994A: state loaded\n");
-		/* The cartridge and disks are the state's from now on. */
-		bmti994a_save_setting("cartridge", ti_cartridge_path());
-		for (i = 0; i < TI_DRIVES; i++) {
-			char name[16];
-			snprintf(name, sizeof name, "dsk%d", i + 1);
-			bmti994a_save_setting(name, ti_disk_path(i));
-		}
 		return TRUE;
 	}
-	bmti994a_card_path(dir, sizeof dir, "snapshots", "");
-	mkdir(dir, 0777);
-	printf("BMTI994A: saving %s\n", path);
-	if (ti_save_state(path) != 0 || stat(path, &st) != 0 || st.st_size == 0) {
+	if (bmtrs80_save_state(i) != 0)
 		osd_message("Cannot save the state on the SD card.", TRUE);
-	} else {
-		printf("BMTI994A: state saved\n");
+	else
 		osd_notify("State saved");
-	}
 	return FALSE;
 }
 
@@ -838,19 +780,19 @@ static void about(void)
 	host_display_size(&w, &h);
 	host_network_status(status, sizeof(status));
 	snprintf(text, sizeof(text),
-	         "BMTI994A " BMTI994A_VERSION "\n"
-	         "Bare metal TI-99/4A emulator for the Raspberry Pi.\n\n"
-	         "Emulation: TI-99/Sim (GPL 2 or later), by Marc Rousseau.\n"
-	         "Based on BMAtariST, BMApple2, BMCoco, BMA800XL and BMC64.\n\n"
+	         "BMTRS80 " BMTRS80_VERSION "\n"
+	         "Bare metal TRS-80 emulator for the Raspberry Pi.\n\n"
+	         "Emulation: SDLTRS (BSD), by Jens Guenther, Mark Grebe,\n"
+	         "Tim Mann and others, from xtrs.\n"
+	         "Based on BMTI994A, BMAtariST, BMApple2, BMCoco, BMA800XL\n"
+	         "and BMC64.\n\n"
 	         "Machine: %s\n"
-	         "Console: %s\n"
 	         "Speed: %d%% of the real machine's\n"
-	         "Display: %dx%d %.2f Hz, frames %s\n"
+	         "Display: %dx%d %.2f Hz\n"
 	         "Network: %s",
-	         bmti994a_machine_text(), ti_console_title(), bmti994a_speed_percent(), w, h,
-	         bmti994a_refresh_rate(), bmti994a_vsync_locked() ? "locked" : "timer paced",
+	         bmtrs80_machine_text(), bmtrs80_speed_percent(), w, h, bmtrs80_refresh_rate(),
 	         status);
-	osd_info("About BMTI994A", text);
+	osd_info("About BMTRS80", text);
 }
 
 static void offer_reboot(void)
@@ -861,27 +803,28 @@ static void offer_reboot(void)
 
 /* ---- Main menu ---------------------------------------------------------------- */
 
-void bmti994a_menu(void)
+void bmtrs80_menu(void)
 {
-	enum { M_CART, M_DISKS, M_SAVE, M_LOAD, M_RESTART, M_MACHINE, M_JOYSTICKS,
-	       M_VIDEO, M_SOUND, M_NETWORK, M_ABOUT, M_REBOOT, M_OFF };
+	enum { M_DISKS, M_PROGRAMS, M_SAVE, M_LOAD, M_RESET, M_POWER_CYCLE, M_MACHINE,
+	       M_SDLTRS, M_JOYSTICK, M_VIDEO, M_SOUND, M_NETWORK, M_ABOUT, M_REBOOT, M_OFF };
 	static int sel = 0;
 	char title[48], speed[48];
 
-	snprintf(title, sizeof(title), "BMTI994A %s", BMTI994A_VERSION);
+	snprintf(title, sizeof(title), "BMTRS80 %s", BMTRS80_VERSION);
 	reboot_needed = FALSE;
 	osd_open();
 	for (;;) {
-		int running = ti_running();
 		struct osd_item items[] = {
-			{"Cartridge", cartridge_text(), OSD_ITEM_SUBMENU, M_CART},
 			{"Disks", NULL, OSD_ITEM_SUBMENU, M_DISKS},
+			{"Programs and Cassettes", NULL, OSD_ITEM_SUBMENU, M_PROGRAMS},
 			{"Save State", NULL, OSD_ITEM_SUBMENU, M_SAVE},
 			{"Load State", NULL, OSD_ITEM_SUBMENU, M_LOAD},
-			{"Restart (switch the TI off and on)", NULL, 0, M_RESTART},
+			{"Reset (the reset button)", NULL, 0, M_RESET},
+			{"Switch the TRS-80 Off and On", NULL, 0, M_POWER_CYCLE},
 			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"Machine", bmti994a_machine_text(), OSD_ITEM_SUBMENU, M_MACHINE},
-			{"Joysticks", NULL, OSD_ITEM_SUBMENU, M_JOYSTICKS},
+			{"Machine", bmtrs80_machine_text(), OSD_ITEM_SUBMENU, M_MACHINE},
+			{"SDLTRS's Menu (F7)", NULL, OSD_ITEM_SUBMENU, M_SDLTRS},
+			{"Joystick", NULL, OSD_ITEM_SUBMENU, M_JOYSTICK},
 			{"Video", NULL, OSD_ITEM_SUBMENU, M_VIDEO},
 			{"Sound", NULL, OSD_ITEM_SUBMENU, M_SOUND},
 			{"Network", NULL, OSD_ITEM_SUBMENU, M_NETWORK},
@@ -893,28 +836,30 @@ void bmti994a_menu(void)
 			{speed, NULL, OSD_ITEM_LABEL, -1},
 		};
 		int chosen, leave = FALSE;
-		snprintf(speed, sizeof speed, "Running at %d%% of the TI's speed.",
-		         bmti994a_speed_percent());
+		snprintf(speed, sizeof speed, "Running at %d%% of the TRS-80's speed.",
+		         bmtrs80_speed_percent());
 		chosen = osd_menu(title, items, sizeof(items) / sizeof(items[0]), &sel);
-
-		if (!running && chosen >= M_CART && chosen <= M_RESTART) {
-			osd_message("The TI isn't running: its console ROM isn't on the card.", TRUE);
-			continue;
-		}
 		switch (chosen) {
-		case M_CART: leave = cartridge_menu(); break;
-		case M_DISKS: disks_menu(); break;
+		case M_DISKS: leave = disks_menu(); break;
+		case M_PROGRAMS: leave = programs_menu(); break;
 		case M_SAVE: states_menu(FALSE); leave = TRUE; break;
 		case M_LOAD: leave = states_menu(TRUE); break;
-		case M_RESTART: bmti994a_power_cycle(); leave = TRUE; break;
-		case M_MACHINE: leave = machine_menu() && ti_running(); break;
-		case M_JOYSTICKS: joysticks_menu(); break;
+		case M_RESET: bmtrs80_reset(FALSE); leave = TRUE; break;
+		case M_POWER_CYCLE: bmtrs80_reset(TRUE); leave = TRUE; break;
+		case M_MACHINE: leave = machine_menu(); break;
+		case M_SDLTRS:
+			osd_close();
+			bmtrs80_sdltrs_menu();
+			osd_open();
+			leave = TRUE;
+			break;
+		case M_JOYSTICK: joystick_menu(); break;
 		case M_VIDEO: video_menu(); break;
 		case M_SOUND: sound_menu(); break;
 		case M_NETWORK: network_menu(); break;
 		case M_ABOUT: about(); break;
 		case M_REBOOT:
-			if (osd_confirm("Reboot", "Reboot BMTI994A?"))
+			if (osd_confirm("Reboot", "Reboot BMTRS80?"))
 				power(0);
 			break;
 		case M_OFF:
@@ -925,7 +870,7 @@ void bmti994a_menu(void)
 			leave = TRUE;
 			break;
 		}
-		if (leave || osd_closing() || bmti994a_pending_requests())
+		if (leave || osd_closing() || bmtrs80_pending_requests())
 			break;
 	}
 	if (reboot_needed && !osd_closing())

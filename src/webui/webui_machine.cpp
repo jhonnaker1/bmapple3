@@ -21,7 +21,7 @@
 // Atari 800XL's name, settings file and the file types atari800 can start,
 // in place of BMC64's machines.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 
 #include "webui.h"
@@ -33,19 +33,19 @@
 #include <stdio.h>
 
 // The machine running (src/port/platform.c).
-extern "C" const char *bmti994a_machine_text(void);
+extern "C" const char *bmtrs80_machine_text(void);
 
 namespace {
 
-// What the TI can start (emu_autostart_interrupt() in src/port/platform.c):
-// cartridges (TI-99/Sim's .ctg, or a cartridge's ROM files), which go in
-// the slot and start the TI again, and disk images, which go in DSK1.
+// What the TRS-80 can start (emu_autostart_interrupt() in
+// src/port/platform.c): disk images, which go in drive :0 and start it
+// afresh, programs (.cmd), which are run, cassettes, and saved states.
 const char *const kRunTypes[] = {
-    "ctg", "bin", "dsk", "pc99", "hfe", 0,
+    "dsk", "dmk", "jv1", "jv3", "cmd", "cas", "cpt", "wav", "t8s", 0,
 };
 
 const WebUiMachine kMachine = {
-    "/bmti994a.cfg", kRunTypes,
+    "/bmtrs80.cfg", kRunTypes,
 };
 
 char Lower(char c) {
@@ -59,7 +59,7 @@ const WebUiMachine *WebUiMachineGet(void) {
 }
 
 const char *WebUiMachineName(void) {
-  return bmti994a_machine_text();
+  return bmtrs80_machine_text();
 }
 
 boolean WebUiMachineCanRun(const char *ext) {

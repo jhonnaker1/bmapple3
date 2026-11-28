@@ -1,5 +1,5 @@
 /*
- * usbsticks.c - USB sticks for TI-99/Sim.
+ * usbsticks.c - USB sticks for SDLTRS.
  *
  * The kernel mounts up to three FAT USB sticks as the FatFs volumes "USB:",
  * "USB2:" and "USB3:" (src/kernel.cpp, from BMA800XL). The menu's file
@@ -7,29 +7,26 @@
  * as a folder of that name in the card's top folder ("/USB:"), and a path
  * in it ("/USB:/games/x.dsk") stands for the stick's ("USB:/games/x.dsk").
  * On the Pi, fswrap.c puts the folders in the listing and the paths through
- * bmti994a_usb_path() for every file call TI-99/Sim makes; TI-99/Sim is
+ * bmtrs80_usb_path() for every file call SDLTRS makes; SDLTRS is
  * unchanged.
  *
  * Pulling a stick out takes the disks loaded from it out of their drives
- * (once a second, from platform.c); bmti994a.cfg keeps them, so they are
- * put in again at the next boot with the stick in. A cartridge is read
- * into memory when it goes in (and made into a .ctg on the card), so it
- * stays in the slot.
+ * (once a second, from platform.c); bmtrs80.cfg keeps them, so they are
+ * put in again at the next boot with the stick in. A program (.cmd) is
+ * read into memory when it is run, so it stays there.
  *
  * From BMTI994A's usbsticks.c (after BMApple2's and BMA800XL's USB sticks).
  *
- * This file is part of BMTI994A, a bare metal TI-99/4A emulator for the
+ * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
-
-#include "ti_machine.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
 #include "../host.h"
-#include "bmti994a.h"
+#include "bmtrs80.h"
 
 /* The folder names the sticks have in the card's top folder. */
 static const char *const kVolume[HOST_USB_STICKS] = {"USB:", "USB2:", "USB3:"};
@@ -38,7 +35,7 @@ static const char *const kVolume[HOST_USB_STICKS] = {"USB:", "USB2:", "USB3:"};
    the simulator) or the slashes at its start. */
 static const char *after_root(const char *path)
 {
-	const char *root = bmti994a_sd_root();
+	const char *root = bmtrs80_sd_root();
 	size_t len = strlen(root);
 	while (len > 0 && root[len - 1] == '/')
 		len--;
@@ -49,7 +46,7 @@ static const char *after_root(const char *path)
 	return path;
 }
 
-int bmti994a_usb_path(const char *path, char *out, size_t size)
+int bmtrs80_usb_path(const char *path, char *out, size_t size)
 {
 	const char *p;
 	int n;
@@ -72,10 +69,10 @@ int bmti994a_usb_path(const char *path, char *out, size_t size)
 	return -1;
 }
 
-int bmti994a_usb_stick_of(const char *path)
+int bmtrs80_usb_stick_of(const char *path)
 {
 	char real[1024];
-	int n = bmti994a_usb_path(path, real, sizeof(real));
+	int n = bmtrs80_usb_path(path, real, sizeof(real));
 	if (n >= 0 || path == NULL)
 		return n;
 	/* A stick's own path ("USB:/x.dsk", or "usb/x.dsk" in the simulator) */
@@ -89,7 +86,7 @@ int bmti994a_usb_stick_of(const char *path)
 	return -1;
 }
 
-int bmti994a_usb_is_card_root(const char *path)
+int bmtrs80_usb_is_card_root(const char *path)
 {
 	const char *p;
 	if (path == NULL)
@@ -102,7 +99,7 @@ int bmti994a_usb_is_card_root(const char *path)
 	return *p == '\0' || strcmp(p, ".") == 0 || strcmp(p, "./") == 0;
 }
 
-const char *bmti994a_usb_folder(int i)
+const char *bmtrs80_usb_folder(int i)
 {
 	int n;
 	for (n = 0; n < HOST_USB_STICKS; n++) {
@@ -112,25 +109,24 @@ const char *bmti994a_usb_folder(int i)
 	return NULL;
 }
 
-/* Takes the disks loaded from stick N out of their drives. What the TI
-   wrote to them was written back two seconds after it stopped (platform.c);
-   the stick is gone now, so what is left can't be. bmti994a.cfg still
-   names them. */
+/* Takes the disks loaded from stick N out of their drives. SDLTRS writes
+   to a disk image as the TRS-80 does; the stick is gone now, so what is
+   left can't be. bmtrs80.t8c still names them if it was saved. */
 static void eject_stick(int n)
 {
 	int ejected = 0;
 	int drive;
-	for (drive = 0; drive < TI_DRIVES; drive++) {
-		const char *path = ti_disk_path(drive);
-		if (path[0] == '\0' || bmti994a_usb_stick_of(path) != n)
+	for (drive = 0; drive < BMTRS80_DRIVES; drive++) {
+		const char *path = bmtrs80_disk(drive);
+		if (path[0] == '\0' || bmtrs80_usb_stick_of(path) != n)
 			continue;
-		ti_disk_eject(drive);
+		bmtrs80_set_disk(drive, NULL);
 		ejected++;
 	}
-	printf("BMTI994A: USB stick %s removed: %d disk(s) taken out\n", kVolume[n], ejected);
+	printf("BMTRS80: USB stick %s removed: %d disk(s) taken out\n", kVolume[n], ejected);
 }
 
-void bmti994a_check_usb_sticks(void)
+void bmtrs80_check_usb_sticks(void)
 {
 	static unsigned last[HOST_USB_STICKS];
 	int n;

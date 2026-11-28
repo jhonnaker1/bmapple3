@@ -20,17 +20,17 @@
 // Modified for BMA800XL from BMC64's third_party/common/menu_logging.h:
 // rewritten as CLogDevice for BMA800XL's enable_logging settings.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // Where the log (Circle's logger and stdio, so the emulator's messages too)
-// goes: the serial port (UART), the serial port and /bmti994a.log on the
+// goes: the serial port (UART), the serial port and /bmtrs80.log on the
 // SD card (file), or nowhere.
 // Set with enable_logging=off|uart|file, as in BMC64, or in the menu.
 // Based on BMC64's CLoggingDevice (third_party/common/menu_logging_device.cpp).
 //
 
-#ifndef BMTI994A_LOGGING_H_
-#define BMTI994A_LOGGING_H_
+#ifndef BMTRS80_LOGGING_H_
+#define BMTRS80_LOGGING_H_
 
 #include <circle/device.h>
 #include <circle/spinlock.h>
@@ -38,7 +38,7 @@
 #include "host.h"
 #include "sdcard/sd_fs.h"
 
-#define LOG_FILE "/bmti994a.log"
+#define LOG_FILE "/bmtrs80.log"
 
 // During start up, writes the log to the card now if it goes to the file
 // (see CLogDevice::Flush()); afterwards does nothing. Implemented by the

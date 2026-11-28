@@ -17,14 +17,14 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // The Pi 4 and Pi 5 display: Circle's framebuffer driver (CBcmFrameBuffer), which
 // asks the VideoCore firmware for a framebuffer through the mailbox
-// property interface. The firmware puts it on the screen; BMTI994A scales
-// the TI's picture into it.
+// property interface. The firmware puts it on the screen; BMTRS80 scales
+// the TRS-80's picture into it.
 //
-// The picture comes from TI-99/Sim as RGB565 (BMA800XL's, from atari800, is
+// The picture comes from SDLTRS as RGB565 (BMA800XL's, from atari800, is
 // 8-bit indexed with a palette; this is its code, changed for that). Sharp
 // pixels (the default) use a 16-bit framebuffer the size of the display. Smooth scaling and the CRT shader (src/av/scaler.h) need
 // a 32-bit one; it is at most 1080 lines high (720 with curvature and
@@ -59,8 +59,8 @@
 //    them while it waits for a frame.
 //
 
-#ifndef BMTI994A_AV_VIDEO_H_
-#define BMTI994A_AV_VIDEO_H_
+#ifndef BMTRS80_AV_VIDEO_H_
+#define BMTRS80_AV_VIDEO_H_
 
 #include "frameshare.h"
 #include "scaler.h"
@@ -80,9 +80,9 @@ public:
   ~Pi4Video(void);
 
   // Which driver puts the picture on the screen (the video_driver option):
-  // the firmware's framebuffer, or BMTI994A's own display lists on the HVS
+  // the firmware's framebuffer, or BMTRS80's own display lists on the HVS
   // (src/kms/pi4/ or, on the Pi 5, src/kms/pi5/; docs/PI4.md), on the
-  // firmware's video mode or (Kms) with BMTI994A setting the mode too.
+  // firmware's video mode or (Kms) with BMTRS80 setting the mode too.
   enum class Driver { Firmware, Hvs, Kms };
 
   // Core 0, at start up: takes a double buffered framebuffer and, if asked

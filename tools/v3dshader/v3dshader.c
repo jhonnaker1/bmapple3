@@ -49,7 +49,7 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  *
- * Modified for BMApple2, BMAtariST and BMTI994A.
+ * Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
  *
  * Compiles a vertex and fragment shader pair, as SPIR-V from
  * glslangValidator, into QPU code for V3D 4.2 (the Pi 4) or, with -71,

@@ -20,7 +20,7 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/js/api.js:
 // BMA800XL's request header, without profiles; listDir takes the volume.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // Every call to the device's /api/* endpoints lives here, so the other
 // modules deal only in plain values and ApiError.
@@ -53,7 +53,7 @@ const fsQuery = (vol, path) =>
 
 // Required by the device on every call that changes the card's config or
 // layout (see webui.cpp); it keeps other sites from triggering them.
-const WEB_HEADER = { "X-BMTI994A-Web": "1" };
+const WEB_HEADER = { "X-BMTRS80-Web": "1" };
 
 // ---- status ----
 

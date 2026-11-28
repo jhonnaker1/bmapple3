@@ -19,7 +19,7 @@
 // start the web UI and network time. The TCP receive window per network
 // is from BMC64's viceapp.cpp.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 
 #include "network.h"
@@ -50,7 +50,7 @@
 #include "host.h"
 
 static const char FromNetwork[] = "network";
-#define HOSTNAME "bmti994a"
+#define HOSTNAME "bmtrs80"
 #define FIRMWARE_PATH "SD:/firmware/"
 #define WPA_CONFIG "SD:/wpa_supplicant.conf"
 // TCP receive window, in segments. A larger window nearly doubles web UI

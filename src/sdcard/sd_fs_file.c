@@ -19,7 +19,7 @@
 //
 // From BMC64's src/sdcard/sd_fs_file.c, unchanged.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // The parts of sd_fs.h built only on its other functions, so they work the
 // same on the Pi and in the PC tests.

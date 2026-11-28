@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // Shared video modes, EDID parsing and HDMI packet and audio clock
 // calculations for the Pi 4 and Pi 5 direct display drivers.
@@ -32,8 +32,8 @@
 // Pure computation, so tools/pi4kms can test it on a PC.
 //
 
-#ifndef BMTI994A_KMS_COMMON_MODES_H_
-#define BMTI994A_KMS_COMMON_MODES_H_
+#ifndef BMTRS80_KMS_COMMON_MODES_H_
+#define BMTRS80_KMS_COMMON_MODES_H_
 
 #include <stdint.h>
 
@@ -51,7 +51,7 @@ struct Timing {
   double Refresh(void) const { return (double)pixel_hz / HTotal() / VTotal(); }
 };
 
-// The CTA-861 timing for VIC, or 0 if it isn't one BMTI994A knows.
+// The CTA-861 timing for VIC, or 0 if it isn't one BMTRS80 knows.
 const Timing *CtaMode(unsigned vic);
 
 // The known mode with these active sizes and totals (as read back from the

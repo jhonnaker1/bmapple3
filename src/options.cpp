@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 
 #include "options.h"
@@ -174,7 +174,7 @@ bool Options::SaveSettings(void) {
   if (f_open(&file, m_SettingsPath, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
     return false;
   }
-  f_puts("# BMTI994A settings, written by its menu (F10).\r\n"
+  f_puts("# BMTRS80 settings, written by its menu (F12).\r\n"
          "# These win over the same options in cmdline.txt.\r\n", &file);
   for (int i = 0; i < m_nSettings; i++) {
     f_printf(&file, "%s=%s\r\n", m_SettingName[i], m_SettingValue[i]);

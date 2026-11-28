@@ -22,10 +22,10 @@
 # Modified for BMA800XL from BMC64's make_all.sh: rewritten for BMA800XL's
 # boards, its patches and the atari800 library.
 #
-# Modified for BMApple2, BMAtariST and BMTI994A.
+# Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 #
 # Builds the third party libraries (circle-stdlib: Circle and newlib, and the
-# Circle addons) and then the BMTI994A kernel for one board:
+# Circle addons) and then the BMTRS80 kernel for one board:
 #
 #   ./make_all.sh [pi0|pi2|pi3|pi4|pi5] [--skip-patches]
 #
@@ -79,20 +79,20 @@ case "$RASPI" in
 esac
 if [ "$RASPI" -ge 4 ]
 then
-    export BMTI994A_AARCH=64
+    export BMTRS80_AARCH=64
     CONFIGURE_PREFIX=(-p aarch64-none-elf-)
 else
-    export BMTI994A_AARCH=32
+    export BMTRS80_AARCH=32
     CONFIGURE_PREFIX=()
 fi
 
 if [ ! -f "$SRC_DIR/sdcard/config.txt" ]
 then
-    echo "Must be run from the BMTI994A root directory." >&2
+    echo "Must be run from the BMTRS80 root directory." >&2
     exit 1
 fi
 
-# newlib only uses makeinfo for its manuals, which BMTI994A doesn't need.
+# newlib only uses makeinfo for its manuals, which BMTRS80 doesn't need.
 # Without it, a stand-in writes empty ones.
 if ! command -v makeinfo >/dev/null 2>&1
 then
@@ -155,10 +155,10 @@ then
     nproc() { sysctl -n hw.ncpu; }
 fi
 
-if [ ! -f "$CIRCLE_HOME/Rules.mk" ] || [ ! -f "$SRC_DIR/third_party/ti99sim/src/core/ti994a.cpp" ]
+if [ ! -f "$CIRCLE_HOME/Rules.mk" ] || [ ! -f "$SRC_DIR/third_party/sdltrs/src/z80.c" ]
 then
     echo "Fetching submodules..."
-    git -C "$SRC_DIR" submodule update --init third_party/ti99sim third_party/circle-stdlib
+    git -C "$SRC_DIR" submodule update --init third_party/sdltrs third_party/circle-stdlib
     git -C "$CIRCLE_STDLIB" submodule update --init libs/circle libs/circle-newlib
     git -C "$CIRCLE_HOME" submodule update --init addon/wlan/hostap
 fi

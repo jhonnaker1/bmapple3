@@ -52,7 +52,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 // IN THE SOFTWARE.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // Drawing with the 3D GPU (Pi 4 and Pi 5): a textured rectangle drawn through a
 // compiled shader program (shader.h) into an RGBA picture in memory. A
@@ -70,8 +70,8 @@
 //  - src/broadcom/cle/v3d_packet.xml: the record layouts.
 //
 
-#ifndef BMTI994A_V3D_DRAW_H_
-#define BMTI994A_V3D_DRAW_H_
+#ifndef BMTRS80_V3D_DRAW_H_
+#define BMTRS80_V3D_DRAW_H_
 
 #include "gpu.h"
 #include "shader.h"

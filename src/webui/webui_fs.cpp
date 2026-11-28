@@ -23,7 +23,7 @@
 // log their speed. The USB sticks are volumes USB, USB2 and USB3 (paths
 // "USB:/..."), while plugged in.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 
 #include "webui_fs.h"
@@ -318,11 +318,11 @@ boolean IsConfigFile(const char *name) {
   return FALSE;
 }
 
-// bmti994a.cfg (the TI's and the BMTI994A menu's settings) is editable
+// bmtrs80.cfg (the BMTRS80 menu's settings) and bmtrs80.t8c (SDLTRS's) are editable
 // too, but (unlike the files above) stays uploadable so a prepared copy can
 // still be dropped on the card.
 boolean IsEditableName(const char *name) {
-  return IsConfigFile(name) || CiEqual(name, "bmti994a.cfg");
+  return IsConfigFile(name) || CiEqual(name, "bmtrs80.cfg") || CiEqual(name, "bmtrs80.t8c");
 }
 
 // The config files are editable only in the volume root.

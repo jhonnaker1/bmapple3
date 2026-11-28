@@ -1,25 +1,23 @@
 /*
- * platform.c - ti99sim's platform layer for BMTI994A.
+ * platform.c - SDLTRS's platform layer for BMTRS80.
  *
- * Does what ti99sim's SDL front end (src/sdl/main.cpp and ti994a-sdl.cpp)
- * does, on top of the Circle kernel services in src/host.h: builds the TI
- * from the ROMs on the card, runs it a frame (one TMS9918A retrace) at a
- * time, copies its picture to the display, plays its sound, and keeps its
- * disk images written back to the SD card. The TI itself is machine.cpp;
- * the keyboard is keymap.cpp, the joysticks input.c, the sound audio.c, the
- * picture screen.c, the menu menu.c and osd.c.
+ * Does what SDLTRS's main.c does, on top of the Circle kernel services in
+ * src/host.h: reads SDLTRS's settings (bmtrs80.t8c on the card, made with
+ * the card's folders the first time), starts the TRS-80 and runs it in
+ * z80_run() for ever.
  *
- * Frames: when the display refreshes at (close to) the TI's rate (59.94 Hz
- * for an American TI, 50 Hz for a European one), each frame is shown on
- * its own display refresh, so scrolling is perfectly smooth; otherwise a
- * timer keeps the pace. On the Pi 4 and 5 the display is set to the TI's
- * rate.
+ * SDLTRS never returns from z80_run(): it looks for SDL events once a
+ * TRS-80 timer tick and waits in SDL_Delay() to keep to real time. Those
+ * calls (sdl_shim.c) come here: bmtrs80_poll() shows SDLTRS's screen when
+ * it has changed, plays its sound, reads the keyboard, mouse and
+ * joysticks, opens the menu (F12) and does the web UI's requests.
  *
- * Settings: the TI's (console, TV standard, peripherals, cartridge, disks,
- * joysticks) and BMTI994A's (video, sound volume, network) are kept in
- * bmti994a.cfg in the card's root.
+ * Settings: SDLTRS's (the model, the disks, its other options) are in
+ * bmtrs80.t8c, which SDLTRS's menu (F7) and BMTRS80's write; BMTRS80's own
+ * (video, sound, network, the joystick) in bmtrs80.cfg, both in the card's
+ * root.
  *
- * This file is part of BMTI994A, a bare metal TI-99/4A emulator for the
+ * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -31,27 +29,36 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "SDL.h"
+#include "trs.h"
+#include "trs_cassette.h"
+#include "trs_clones.h"
+#include "trs_disk.h"
+#include "trs_memory.h"
+#include "trs_sdl_gui.h"
+#include "trs_state_save.h"
+#include "z80.h"
+
 #include "../host.h"
-#include "bmti994a.h"
+#include "bmtrs80.h"
 #include "osd.h"
-#include "ti_machine.h"
 
 /* ---- Settings ---------------------------------------------------------------- */
 
-const char *bmti994a_sd_root(void)
+const char *bmtrs80_sd_root(void)
 {
 	return host_option("root", "/");
 }
 
-void bmti994a_card_path(char *path, unsigned size, const char *dir, const char *name)
+void bmtrs80_card_path(char *path, unsigned size, const char *dir, const char *name)
 {
-	const char *root = bmti994a_sd_root();
+	const char *root = bmtrs80_sd_root();
 	size_t len = strlen(root);
 	snprintf(path, size, "%s%s%s%s%s", root, len > 0 && root[len - 1] == '/' ? "" : "/",
 	         dir, dir[0] ? "/" : "", name);
 }
 
-int bmti994a_setting_on(const char *name, int default_value)
+int bmtrs80_setting_on(const char *name, int default_value)
 {
 	const char *value = host_option(name, NULL);
 	if (value == NULL || *value == '\0')
@@ -60,23 +67,25 @@ int bmti994a_setting_on(const char *name, int default_value)
 	    || strcmp(value, "yes") == 0 || strcmp(value, "true") == 0;
 }
 
-void bmti994a_save_setting(const char *name, const char *value)
+void bmtrs80_save_setting(const char *name, const char *value)
 {
 	if (!host_option_set(name, value) || !host_options_save())
-		printf("BMTI994A: cannot save %s= in bmti994a.cfg\n", name);
+		printf("BMTRS80: cannot save %s= in bmtrs80.cfg\n", name);
 }
 
 /* ---- Video ------------------------------------------------------------------- */
+
+/* The TRS-80's monitor: 60 Hz (an American TRS-80's mains rate). */
+#define TRS80_RATE 60.0
 
 static uint16_t *fb_pixels;
 static int fb_pitch_px;
 static int osd_view;
 
 static double refresh_rate = 60.0;
-static int vsync_lock;
-static double machine_rate;     /* the TI's frame rate the mode was set for */
+static double machine_rate;     /* the rate the mode was set for */
 
-uint16_t *bmti994a_framebuffer(int *pitch_px)
+uint16_t *bmtrs80_framebuffer(int *pitch_px)
 {
 	*pitch_px = fb_pitch_px;
 	return fb_pixels;
@@ -90,28 +99,23 @@ static void apply_view(void)
 		host_video_set_view(0, 0, 640, 460, 640.0 / 460.0);
 		return;
 	}
-	bmti994a_screen_view(&w, &h, &aspect);
+	bmtrs80_screen_view(&w, &h, &aspect);
 	host_video_set_view(0, 0, w, h, aspect * host_option_double("aspect", 1.0));
 }
 
-void bmti994a_osd_view(int on)
+void bmtrs80_osd_view(int on)
 {
 	osd_view = on;
 	apply_view();
 	if (!on)
-		bmti994a_screen_copy(TRUE);
+		bmtrs80_screen_copy(TRUE);
 }
 
 static void clear_framebuffer(void)
 {
 	int y;
-	for (y = 0; y < BMTI994A_FB_H; y++)
-		memset(fb_pixels + y * fb_pitch_px, 0, BMTI994A_FB_W * 2);
-}
-
-static double ti_rate(void)
-{
-	return ti_running() ? ti_frame_rate() : (bmti994a_setting_on("pal", FALSE) ? 50.0 : 59.94);
+	for (y = 0; y < BMTRS80_FB_H; y++)
+		memset(fb_pixels + y * fb_pitch_px, 0, BMTRS80_FB_W * 2);
 }
 
 static void measure_refresh_rate(void)
@@ -127,211 +131,375 @@ static void measure_refresh_rate(void)
 	rate = COUNT / (host_time() - start);
 	if (rate > 20.0 && rate < 250.0)
 		refresh_rate = rate;
-	printf("BMTI994A: display refresh rate %.3f Hz\n", refresh_rate);
-}
-
-static void update_sync_mode(void)
-{
-	const char *mode = host_option("vsync", "auto");
-	double rate = ti_rate();
-	if (strcmp(mode, "off") == 0 || strcmp(mode, "0") == 0)
-		vsync_lock = FALSE;
-	else if (strcmp(mode, "on") == 0 || strcmp(mode, "1") == 0)
-		vsync_lock = TRUE;
-	else {
-		double ratio = refresh_rate / rate;
-		vsync_lock = ratio > 0.98 && ratio < 1.02;
-	}
-	printf("BMTI994A: display %.2f Hz, TI %.2f Hz, %s\n", refresh_rate, rate,
-	       vsync_lock ? "synchronised to the display" : "timer paced");
+	printf("BMTRS80: display refresh rate %.3f Hz\n", refresh_rate);
 }
 
 /* Where the host can set the video mode (the Pi 4 and 5), the display is
-   set to the TI's rate, and timed again, whenever that changes. */
+   set to the TRS-80's 60 Hz. */
 static void match_display_rate(void)
 {
-	double rate = ti_rate();
-	if (rate == machine_rate)
+	if (machine_rate == TRS80_RATE)
 		return;
-	machine_rate = rate;
-	if (host_display_match_rate(rate))
+	machine_rate = TRS80_RATE;
+	if (host_display_match_rate(TRS80_RATE))
 		measure_refresh_rate();
-	update_sync_mode();
 }
 
-double bmti994a_refresh_rate(void)
+double bmtrs80_refresh_rate(void)
 {
 	return refresh_rate;
 }
 
-int bmti994a_vsync_locked(void)
+/* SDLTRS keeps to the Pi's clock itself; the picture is shown as soon as
+   it is drawn, not locked to the display. */
+int bmtrs80_vsync_locked(void)
 {
-	return vsync_lock;
+	return FALSE;
 }
 
-void bmti994a_video_settings_changed(void)
+void bmtrs80_video_settings_changed(void)
 {
 	if (fb_pixels == NULL)
 		return;
-	update_sync_mode();
 	clear_framebuffer();
 	apply_view();
-	bmti994a_screen_copy(TRUE);
+	bmtrs80_screen_copy(TRUE);
 }
 
-void bmti994a_display_mode_changed(void)
+void bmtrs80_display_mode_changed(void)
 {
 	machine_rate = 0.0;
 	match_display_rate();
-	bmti994a_sound_open();
+	bmtrs80_sound_open();
 	apply_view();
 }
 
 /* ---- Machine ------------------------------------------------------------- */
 
-const char *bmti994a_machine_text(void)
+static char config_path[300];
+
+/* trs_sdl_keyboard.c */
+extern void trs_xlate_keysym(int keysym);
+
+/* A Model I with its Expansion Interface's disk controller tries to start
+   from the disk in drive :0, and without one waits for ever, with a blank
+   screen, unless Break is held as it starts; a Model III or 4 with its
+   disk controller asks "Diskette?" and waits. So when there is no disk
+   there, Break is held for it for a second, and it goes to BASIC (the
+   Model III and 4 ask "Cass?" first). The 4P's boot ROM has no BASIC to go
+   to: it is left to say there is no disk. */
+static double break_until;
+
+static void hold_break_if_no_disk(void)
 {
-	return ti_rate() == 50.0 ? "TI-99/4A (PAL)" : "TI-99/4A (NTSC)";
+	if (trs_model > 4 || !trs_disk_controller || trs_disk_getfilename(0) == NULL
+	    || trs_disk_getfilename(0)[0] != '\0')
+		return;
+	trs_xlate_keysym(0x1b);
+	break_until = host_time() + 1.0;
 }
 
-static char error_text[160];
-
-/* The TI, as bmti994a.cfg has it: the console, the TV standard, the
-   peripherals whose ROMs are there, the cartridge and the disks. */
-static int start_machine(void)
+static void release_break(void)
 {
-	struct ti_settings s;
-	const char *console = bmti994a_default_console();
-	const char *cart;
-	int d;
-	if (console == NULL) {
-		snprintf(error_text, sizeof error_text,
-		         "There is no TI-99/4A console ROM in the roms folder (see roms/README.txt)");
+	if (break_until != 0.0 && host_time() >= break_until) {
+		break_until = 0.0;
+		trs_xlate_keysym(0x10000 | 0x1b);
+	}
+}
+
+/* Each model's own disk operating system, which goes in drive :0 when
+   it is empty (or holds another model's): LDOS 5.3.1 for the Model I and
+   III, and for the Model 4 in its Model III mode, where most TRS-80
+   software (Model I and III games, their disks) runs; LS-DOS 6.3.1 for the
+   4P (and the Model 4 without LDOS), which can't read those disks. Roy Soltoff and William Schroeder
+   let anyone redistribute them (Tim Mann's site): the LDOS disks are on
+   the release card, LS-DOS isn't (its disk also has Microsoft's BASIC). */
+static const char *const dos_disks[] = {"ld1-531.dsk", "ld3-531.dsk", "ld4-631.dsk"};
+
+static int is_dos_disk(const char *path)
+{
+	const char *base = strrchr(path, '/');
+	unsigned i;
+	base = base ? base + 1 : path;
+	for (i = 0; i < sizeof dos_disks / sizeof dos_disks[0]; i++)
+		if (strcasecmp(base, dos_disks[i]) == 0)
+			return TRUE;
+	return FALSE;
+}
+
+/* Puts the model's DOS in drive :0 if it is empty, or, when the model has
+   just changed (CHANGED), holds another model's DOS. */
+static void insert_model_dos(int changed)
+{
+	const char *choices[2] = {NULL, NULL};
+	const char *in = trs_disk_getfilename(0);
+	char path[300];
+	unsigned i;
+	if (!trs_disk_controller || !bmtrs80_auto_dos())
+		return;
+	if (in != NULL && in[0] != '\0' && !(changed && is_dos_disk(in)))
+		return;
+	switch (trs_model) {
+	case 1: choices[0] = dos_disks[0]; break;
+	case 3: choices[0] = dos_disks[1]; break;
+	case 4: choices[0] = dos_disks[1]; choices[1] = dos_disks[2]; break;
+	case 5: choices[0] = dos_disks[2]; break;
+	}
+	for (i = 0; i < 2 && choices[i] != NULL; i++) {
+		bmtrs80_card_path(path, sizeof path, "disks", choices[i]);
+		if (access(path, R_OK) == 0) {
+			if (in == NULL || strcmp(in, path) != 0) {
+				printf("BMTRS80: %s in drive :0\n", path);
+				trs_disk_insert(0, path);
+			}
+			return;
+		}
+	}
+	/* None for this model: another model's DOS wouldn't start it. */
+	if (in != NULL && in[0] != '\0') {
+		printf("BMTRS80: no DOS for the %s on the card; drive :0 emptied\n",
+		       bmtrs80_model_name(trs_model));
+		trs_disk_insert(0, "");
+	}
+}
+
+int bmtrs80_auto_dos(void)
+{
+	return bmtrs80_setting_on("auto_dos", TRUE);
+}
+
+void bmtrs80_set_auto_dos(int on)
+{
+	bmtrs80_save_setting("auto_dos", on ? "1" : "0");
+}
+
+static void power_on(void)
+{
+	trs_reset(1);
+	hold_break_if_no_disk();
+}
+
+const char *bmtrs80_model_name(int model)
+{
+	switch (model) {
+	case 1: return "Model I";
+	case 3: return "Model III";
+	case 4: return "Model 4";
+	case 5: return "Model 4P";
+	}
+	return "?";
+}
+
+int bmtrs80_model(void)
+{
+	return trs_model;
+}
+
+const char *bmtrs80_machine_text(void)
+{
+	static char text[64];
+	if (trs_clones.model != 0 && trs_clones.name != NULL)
+		snprintf(text, sizeof text, "%s", trs_clones.name);
+	else
+		snprintf(text, sizeof text, "TRS-80 %s", bmtrs80_model_name(trs_model));
+	return text;
+}
+
+void bmtrs80_set_model(int model)
+{
+	if (model != 1 && model != 3 && model != 4 && model != 5)
+		return;
+	printf("BMTRS80: %s\n", bmtrs80_model_name(model));
+	trs_model = model;
+	insert_model_dos(TRUE);
+	power_on();
+	trs_screen_refresh();
+}
+
+void bmtrs80_start_basic(void)
+{
+	printf("BMTRS80: starting in BASIC\n");
+	bmtrs80_release_keys();
+	trs_disk_insert(0, "");
+	power_on();
+}
+
+void bmtrs80_reset(int cold)
+{
+	bmtrs80_release_keys();
+	if (cold)
+		power_on();
+	else
+		trs_reset(0);
+}
+
+const char *bmtrs80_disk(int drive)
+{
+	const char *name = trs_disk_getfilename(drive);
+	return name != NULL ? name : "";
+}
+
+int bmtrs80_set_disk(int drive, const char *path)
+{
+	struct stat st;
+	if (drive < 0 || drive >= BMTRS80_DRIVES)
 		return -1;
-	}
-	for (d = 0; d < TI_DRIVES; d++) {
-		char name[16];
-		const char *path;
-		snprintf(name, sizeof name, "dsk%d", d + 1);
-		path = host_option(name, "");
-		if (path[0] != '\0' && ti_disk_insert(d, path) != 0)
-			printf("BMTI994A: %s=%s isn't there\n", name, path);
-	}
-	cart = host_option("cartridge", "");
-	s.console = console;
-	s.pal = bmti994a_setting_on("pal", FALSE);
-	s.speech = bmti994a_setting_on("speech", TRUE) && bmti994a_have_speech_rom();
-	s.disk = bmti994a_setting_on("disk_controller", TRUE) && bmti994a_have_disk_rom();
-	s.sound_rate = bmti994a_setting_on("sound", TRUE) ? bmti994a_sound_rate() : 0;
-	if (ti_start(&s) != 0) {
-		snprintf(error_text, sizeof error_text, "The console ROM %s can't be used", console);
-		return -1;
-	}
-	ti_set_sprite_limit(bmti994a_setting_on("sprite_limit", TRUE));
-	if (cart[0] != '\0' && ti_cartridge_path()[0] == '\0') {
-		char ctg[512];
-		if (bmti994a_cartridge_file(cart, ctg, sizeof ctg) == 0 && ti_cartridge_insert(ctg) == 0)
-			ti_reset();
-		else
-			printf("BMTI994A: cartridge=%s can't be used\n", cart);
-	}
-	bmti994a_set_alpha_lock(bmti994a_alpha_lock());
-	machine_rate = 0.0;
-	match_display_rate();
-	return 0;
-}
-
-void bmti994a_restart_machine(void)
-{
-	bmti994a_release_keys();
-	/* ROMs may have been copied to the card since. */
-	bmti994a_roms_prepare();
-	if (start_machine() != 0)
-		osd_message(error_text, TRUE);
-}
-
-void bmti994a_power_cycle(void)
-{
-	bmti994a_release_keys();
-	ti_reset();
-}
-
-int bmti994a_set_cartridge(const char *path)
-{
-	char ctg[512];
 	if (path == NULL) {
-		ti_cartridge_remove();
-		ti_reset();
-		bmti994a_save_setting("cartridge", "");
+		trs_disk_insert(drive, "");
 		return 0;
 	}
-	if (bmti994a_cartridge_file(path, ctg, sizeof ctg) != 0 || ti_cartridge_insert(ctg) != 0)
+	if (stat(path, &st) != 0 || S_ISDIR(st.st_mode))
 		return -1;
-	ti_reset();
-	bmti994a_save_setting("cartridge", ctg);
+	trs_disk_insert(drive, path);
+	return bmtrs80_disk(drive)[0] != '\0' ? 0 : -1;
+}
+
+int bmtrs80_run_cmd(const char *path)
+{
+	return trs_load_cmd(path) == 0 ? 0 : -1;
+}
+
+int bmtrs80_set_cassette(const char *path)
+{
+	struct stat st;
+	if (path == NULL) {
+		trs_cassette_insert("");
+		return 0;
+	}
+	if (stat(path, &st) != 0 || S_ISDIR(st.st_mode))
+		return -1;
+	trs_cassette_insert(path);
 	return 0;
 }
 
-int bmti994a_set_disk(int drive, const char *path)
+void bmtrs80_sdltrs_menu(void)
 {
-	char name[16];
-	snprintf(name, sizeof name, "dsk%d", drive + 1);
-	if (path == NULL) {
-		ti_disk_eject(drive);
-		bmti994a_save_setting(name, "");
-		return 0;
-	}
-	if (ti_disk_insert(drive, path) != 0)
+	bmtrs80_release_keys();
+	bmtrs80_osd_view(FALSE);
+	gui_function(GUI);
+	trs_screen_refresh();
+	bmtrs80_screen_copy(TRUE);
+}
+
+int bmtrs80_save_sdltrs_settings(void)
+{
+	return trs_write_config_file(config_path) == 0 ? 0 : -1;
+}
+
+int bmtrs80_turbo(void)
+{
+	return turbo_mode;
+}
+
+void bmtrs80_set_turbo(int on)
+{
+	trs_timer_mode(on != 0);
+}
+
+static void state_file(int n, char *path, size_t size)
+{
+	char name[24];
+	snprintf(name, sizeof name, "state%d.t8s", n);
+	bmtrs80_card_path(path, (unsigned) size, "states", name);
+}
+
+int bmtrs80_state_exists(int n)
+{
+	char path[300];
+	struct stat st;
+	state_file(n, path, sizeof path);
+	return stat(path, &st) == 0;
+}
+
+int bmtrs80_save_state(int n)
+{
+	char path[300], dir[300];
+	struct stat st;
+	bmtrs80_card_path(dir, sizeof dir, "states", "");
+	mkdir(dir, 0777);
+	state_file(n, path, sizeof path);
+	printf("BMTRS80: saving %s\n", path);
+	if (trs_state_save(path) != 0 || stat(path, &st) != 0 || st.st_size == 0) {
+		unlink(path);
 		return -1;
-	bmti994a_save_setting(name, path);
+	}
 	return 0;
+}
+
+int bmtrs80_load_state(int n)
+{
+	char path[300];
+	state_file(n, path, sizeof path);
+	printf("BMTRS80: loading %s\n", path);
+	bmtrs80_release_keys();
+	if (trs_state_load(path) != 0)
+		return -1;
+	trs_screen_init(1);
+	trs_screen_refresh();
+	return 0;
+}
+
+/* The TRS-80's screen as text, a line each row (for the PC simulator's
+   tests): what is in its video memory, 64x16 or 80x24. Graphics blocks
+   are '#'. */
+void bmtrs80_screen_text(char *out, size_t size)
+{
+	int cols = text80x24 ? 80 : 64, rows = text80x24 ? 24 : 16, r, c, k;
+	const Uint8 *video = NULL;
+	size_t at = 0;
+	/* SDLTRS's video memory from its start, whichever 1K page of it the
+	   TRS-80 has at 0x3c00 (the Model 4's 64x16 mode shows either). */
+	for (k = 2048; k >= 0 && video == NULL; k -= 1024)
+		video = mem_video_page_addr(0x3c00 - k);
+	if (video == NULL) {
+		out[0] = '\0';
+		return;
+	}
+	for (r = 0; r < rows && at + cols + 2 < size; r++) {
+		for (c = 0; c < cols; c++) {
+			int ch = video[r * cols + c];
+			if (ch >= 0x80)
+				ch = '#';
+			else if (ch < 0x20)
+				ch += 0x40;
+			out[at++] = (char) ch;
+		}
+		while (at > 0 && out[at - 1] == ' ')
+			at--;
+		out[at++] = '\n';
+	}
+	out[at] = '\0';
 }
 
 /* ---- Speed --------------------------------------------------------------- */
 
 static int speed_percent = 100;
 
-int bmti994a_speed_percent(void)
+int bmtrs80_speed_percent(void)
 {
 	return speed_percent;
 }
 
 /* ---- Disk activity -------------------------------------------------------- */
 
-static int da_enabled = -1;
-
-int bmti994a_disk_activity(void)
+/* SDLTRS's own disk lights (its "led" option), at the screen's bottom. */
+int bmtrs80_disk_activity(void)
 {
-	if (da_enabled < 0)
-		da_enabled = host_option_int("disk_activity", 1) != 0;
-	return da_enabled;
+	return trs_show_led;
 }
 
-void bmti994a_set_disk_activity(int on)
+void bmtrs80_set_disk_activity(int on)
 {
-	da_enabled = on != 0;
+	trs_show_led = on != 0;
+	trs_screen_init(1);
+	trs_screen_refresh();
 }
 
 /* ---- Files ---------------------------------------------------------------- */
 
-/* ti99sim keeps the disks in memory and writes them back when they're
-   taken out. The Pi can be switched off at any time, so a disk the TI has
-   used is written back once the disk controller has been left alone for
-   two seconds, and everything is pushed out to the card once a second. */
-static double disk_used_at;
-
-static void write_back_disks(double now)
-{
-	if (ti_disk_active()) {
-		disk_used_at = now;
-		return;
-	}
-	if (disk_used_at != 0.0 && now - disk_used_at >= 2.0) {
-		disk_used_at = 0.0;
-		ti_disk_flush();
-	}
-}
-
+/* SDLTRS writes to the disk images as the TRS-80 does; the Pi can be
+   switched off at any time, so everything is pushed out to the card once a
+   second. */
 static void sync_files(void)
 {
 	int fd;
@@ -348,35 +516,51 @@ static int has_ext(const char *path, const char *ext)
 	return dot != NULL && strcasecmp(dot, ext) == 0;
 }
 
-/* The web UI's "start this file": a cartridge goes in the slot and the TI
-   starts again with it; a disk image goes in DSK1. */
+/* The web UI's "start this file": a disk goes in drive :0 and the TRS-80
+   starts from it; a program is run; a cassette goes in the recorder; a
+   saved state is loaded. */
 static void autostart(const char *path)
 {
 	static char usb_path[620];
 	/* A file on a USB stick comes as the stick's own path ("USB:/x.dsk");
 	   it goes in as the card's folder for the stick ("/USB:/x.dsk",
-	   fswrap.c), as the menu has it, so bmti994a.cfg names it the same way. */
+	   fswrap.c), as the menu has it. */
 	if (path[0] != '/' && strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
 		snprintf(usb_path, sizeof usb_path, "/%s", path);
 		path = usb_path;
 	}
 	printf("Web UI: starting %s\n", path);
-	if (has_ext(path, ".ctg") || has_ext(path, ".bin")) {
-		if (bmti994a_set_cartridge(path) != 0)
-			osd_notify("That isn't a cartridge");
-		return;
-	}
-	if (has_ext(path, ".dsk") || has_ext(path, ".pc99") || has_ext(path, ".hfe")) {
-		if (!ti_has_disk_controller())
-			osd_notify("There is no Disk Controller (see roms/README.txt)");
-		else if (bmti994a_set_disk(0, path) != 0)
+	if (has_ext(path, ".dsk") || has_ext(path, ".dmk") || has_ext(path, ".jv1")
+	    || has_ext(path, ".jv3")) {
+		if (bmtrs80_set_disk(0, path) != 0) {
 			osd_notify("Cannot open that disk image");
-		else
-			osd_notify("The disk is in DSK1");
+			return;
+		}
+		bmtrs80_reset(TRUE);
+		osd_notify("Starting from the disk in drive :0");
 		return;
 	}
-	printf("Web UI: %s is not a cartridge or a disk image\n", path);
-	osd_notify("Only cartridges and disk images can be started");
+	if (has_ext(path, ".cmd")) {
+		if (bmtrs80_run_cmd(path) != 0)
+			osd_notify("That isn't a TRS-80 program");
+		return;
+	}
+	if (has_ext(path, ".cas") || has_ext(path, ".cpt") || has_ext(path, ".wav")) {
+		if (bmtrs80_set_cassette(path) != 0)
+			osd_notify("Cannot open that cassette");
+		else
+			osd_notify("The cassette is in: CLOAD it");
+		return;
+	}
+	if (has_ext(path, ".t8s")) {
+		if (trs_state_load(path) != 0)
+			osd_notify("That state can't be loaded");
+		else
+			trs_screen_init(1);
+		return;
+	}
+	printf("Web UI: %s is not a disk, program, cassette or state\n", path);
+	osd_notify("Only disks, programs, cassettes and states can be started");
 }
 
 /* ---- Requests from the web UI ------------------------------------------ */
@@ -386,19 +570,20 @@ static volatile int request_coldstart = FALSE;
 static char autostart_path[600];
 static volatile int request_autostart = FALSE;
 
-void bmti994a_request_power(int power_off)
+void bmtrs80_request_power(int power_off)
 {
 	request_power = power_off ? 1 : 0;
 }
 
 /* Called by the web UI. */
-void bmti994a_request_coldstart(void)
+void bmtrs80_request_coldstart(void)
 {
 	request_coldstart = TRUE;
 }
 
 /* Called by the web UI ("start this file"), on core 0: the emulator takes
-   it up between frames (handle_requests()). One at a time. */
+   it up when SDLTRS next looks for events (handle_requests()). One at a
+   time. */
 void emu_autostart_interrupt(const char *path)
 {
 	if (request_autostart)
@@ -408,7 +593,7 @@ void emu_autostart_interrupt(const char *path)
 	request_autostart = TRUE;
 }
 
-int bmti994a_pending_requests(void)
+int bmtrs80_pending_requests(void)
 {
 	return request_power >= 0 || request_coldstart || request_autostart;
 }
@@ -416,8 +601,6 @@ int bmti994a_pending_requests(void)
 static void power(int off)
 {
 	printf("%s\n", off ? "Shutting down" : "Rebooting");
-	/* Disks the TI changed are written back. */
-	ti_stop();
 	sync_files();
 	if (off)
 		host_power_off();
@@ -435,7 +618,7 @@ static void handle_requests(void)
 	if (request_coldstart) {
 		request_coldstart = FALSE;
 		printf("Web UI: restart\n");
-		bmti994a_power_cycle();
+		bmtrs80_reset(TRUE);
 	}
 	if (request_power >= 0) {
 		int off = request_power;
@@ -446,27 +629,39 @@ static void handle_requests(void)
 
 static double last_sync_time;
 
-void bmti994a_idle(void)
+void bmtrs80_idle(void)
 {
 	double now = host_time();
-	bmti994a_feed_silence();
+	bmtrs80_feed_silence();
 	if (now - last_sync_time >= 1.0) {
 		last_sync_time = now;
-		write_back_disks(now);
 		sync_files();
-		bmti994a_check_usb_sticks();
+		bmtrs80_check_usb_sticks();
 	}
 	if (request_power >= 0)
 		handle_requests();
 }
 
-/* ---- Starting ----------------------------------------------------------- */
+/* SDLTRS's Quit (its menu, F7), and its fatal errors, call exit(). On
+   the Pi there is nothing to go back to: the kernel is linked with
+   --wrap=exit, and it reboots, as Reboot in the menu does. */
+#ifndef BMTRS80_HOST_LIBC
+void __wrap_exit(int status)
+{
+	printf("BMTRS80: SDLTRS stopped (%d)\n", status);
+	power(0);
+	for (;;)
+		host_sleep_us(1000000);
+}
+#endif
+
+/* ---- The emulator's hooks ------------------------------------------------ */
 
 static void show_network_address(void)
 {
 	static int shown;
 	char address[32];
-	if (shown || !bmti994a_setting_on("webui", TRUE))
+	if (shown || !bmtrs80_setting_on("webui", TRUE))
 		return;
 	if (host_network_address(address, sizeof(address))) {
 		char text[64];
@@ -476,105 +671,266 @@ static void show_network_address(void)
 	}
 }
 
-/* The TI can't start: says why. The menu (F12) still works, and the web
-   UI, to copy the ROMs to the card. */
-static void stopped(const char *why)
+static int in_menu;
+static int pace_restart = TRUE;   /* keep_to_real_time() starts counting again */
+static double last_second;
+static tstate_t t_at_second;
+
+static void open_menu(void)
 {
-	char text[320];
-	snprintf(text, sizeof text, "%s.\n\nCopy the ROM files to the card (with the web UI, or "
-	         "in a computer), then reboot. F12 opens the menu.", why);
-	printf("BMTI994A: %s\n", why);
-	for (;;) {
-		osd_open();
-		osd_message(text, FALSE);
-		while (!bmti994a_read_input()) {
-			bmti994a_idle();
-			handle_requests();
-			host_video_present(TRUE);
+	in_menu = TRUE;
+	bmtrs80_release_keys();
+	bmtrs80_menu();
+	in_menu = FALSE;
+	pace_restart = TRUE;
+	apply_view();
+	trs_screen_refresh();
+	bmtrs80_screen_copy(TRUE);
+	last_second = host_time();
+	t_at_second = z80_state.t_count;
+}
+
+/* The picture and the sound, at most every few milliseconds. */
+static void show(void)
+{
+	static double last;
+	double now = host_time();
+	if (now - last < 0.004)
+		return;
+	last = now;
+	bmtrs80_sound_frame();
+	if (!osd_view) {
+		int w, h;
+		double aspect;
+		bmtrs80_screen_copy(FALSE);
+		bmtrs80_screen_view(&w, &h, &aspect);
+		if (osd_draw_notification(fb_pixels, fb_pitch_px, w, h))
+			bmtrs80_screen_dirty_bottom();
+	}
+	host_video_present(FALSE);
+}
+
+static void once_a_second(void)
+{
+	double now = host_time();
+	if (now - last_second < 1.0)
+		return;
+	if (z80_state.clockMHz > 0.0f && !in_menu) {
+		double t = (double) (z80_state.t_count - t_at_second);
+		speed_percent = (int) (t / (now - last_second) / (z80_state.clockMHz * 1e6) * 100.0
+		                       + 0.5);
+	}
+	if (getenv("BMTRS80_DEBUG_PC"))
+		printf("BMTRS80: PC %04x speed %d%% model %d\n", Z80_PC, speed_percent, trs_model);
+	/* For the log: how fast it runs, every 10 seconds. */
+	{
+		static int seconds;
+		if (++seconds % 10 == 0 && !in_menu)
+			printf("BMTRS80: speed %d%% (%.2f MHz, %d Hz timer%s)\n", speed_percent,
+			       z80_state.clockMHz, timer_hz, turbo_mode ? ", turbo" : "");
+	}
+	last_second = now;
+	t_at_second = z80_state.t_count;
+	match_display_rate();
+	sync_files();
+	bmtrs80_check_usb_sticks();
+	show_network_address();
+}
+
+static int menu_pending;
+
+/* SDLTRS's timer: when a Model 4 changes speed (port 0xEC: 4 MHz with a
+   60 Hz timer for its own software, 2 MHz and 30 Hz in its Model III
+   mode), trs_timer_speed() changes the cycles a timer tick is worth but
+   not the milliseconds it waits for one (trs_timer_mode() recomputes them
+   only when given a mode); and a reset (trs_timer_init()) sets them for
+   the model's first speed. A Model 4 in its Model III mode then waited
+   16 ms a tick instead of 33: it ran twice as fast, or as fast as the Pi
+   could where a tick's work took longer than 16 ms (the Pi 4), as SDLTRS
+   then thought itself behind and didn't wait at all. They are recomputed
+   for the timer's rate here once a tick (its caption, a few words, comes
+   with it; its turbo light is left as it is). */
+static void keep_timer_in_step(void)
+{
+	static int last_hz;
+	int led = trs_show_led;
+	if (timer_hz != last_hz) {
+		printf("BMTRS80: the TRS-80 runs at %.2f MHz, %d Hz timer\n", z80_state.clockMHz,
+		       timer_hz);
+		last_hz = timer_hz;
+	}
+	trs_show_led = 0;
+	trs_timer_mode(turbo_mode);
+	trs_show_led = led;
+}
+
+/* Keeps the TRS-80 to real time itself, by its own clock: SDLTRS waits a
+   timer tick's milliseconds after each tick (trs_timer_sync_with_host()),
+   but whenever the TRS-80 is reset (trs_timer_init()) those are set again
+   for the model's first speed, and a Model 4's ROM then switches to its
+   Model III mode's slower one before keep_timer_in_step() can see it: it
+   ran at twice its speed after a reset. So when SDLTRS waits (SDL_Delay(),
+   once a timer tick, where its keys and events are between ticks), the
+   Z80's cycles at the clock rate it has now say how long: this waits for
+   that instead of the milliseconds SDLTRS asks for. Returns FALSE where it
+   can't (turbo, which is SDLTRS's to pace, or after a pause), and the
+   milliseconds asked for are waited. */
+static int keep_to_real_time(void)
+{
+	static double t0_time;
+	static tstate_t t0;
+	static float mhz;
+	double now = host_time(), due;
+	if (turbo_mode || z80_state.clockMHz <= 0.0f) {
+		pace_restart = TRUE;
+		return FALSE;
+	}
+	if (pace_restart || mhz != z80_state.clockMHz || z80_state.t_count < t0) {
+		pace_restart = FALSE;
+		t0_time = now;
+		t0 = z80_state.t_count;
+		mhz = z80_state.clockMHz;
+		return FALSE;
+	}
+	due = t0_time + (double) (z80_state.t_count - t0) / (mhz * 1e6);
+	if (now - due > 0.25 || due - now > 0.25) {
+		/* Far behind (the Pi was busy) or ahead: start counting again. */
+		pace_restart = TRUE;
+		return FALSE;
+	}
+	while ((now = host_time()) < due) {
+		double left = due - now;
+		host_sleep_us(left > 0.002 ? 2000 : (unsigned) (left * 1e6) + 1);
+		show();
+	}
+	return TRUE;
+}
+
+void bmtrs80_poll(int menu_ok)
+{
+	keep_timer_in_step();
+	release_break();
+	show();
+	if (bmtrs80_read_input())
+		menu_pending = TRUE;
+	once_a_second();
+	if (menu_ok && !in_menu) {
+		if (menu_pending) {
+			menu_pending = FALSE;
+			open_menu();
 		}
-		osd_close();
-		bmti994a_menu();
-		if (ti_running())
-			return;
+		handle_requests();
+	}
+	host_yield();
+}
+
+void bmtrs80_delay(unsigned ms)
+{
+	if (keep_to_real_time())
+		return;
+	double end = host_time() + ms / 1000.0, now;
+	while ((now = host_time()) < end) {
+		double left = end - now;
+		host_sleep_us(left > 0.002 ? 2000 : (unsigned) (left * 1e6) + 1);
+		show();
 	}
 }
 
-void bmti994a_main(void)
+void bmtrs80_wait(void)
 {
-	int pitch;
-	double last_second, frame_due = 0.0;
-	unsigned frames_at_second;
+	host_sleep_us(5000);
+}
 
-	if (host_video_init(BMTI994A_FB_W, BMTI994A_FB_H, &fb_pixels, &pitch) != 0) {
-		printf("BMTI994A: no display\n");
+/* ---- Starting ----------------------------------------------------------- */
+
+/* The first time: SDLTRS's settings with the card's folders, the ROMs
+   there, and the model there is a ROM for (the 4P, which needs none,
+   without one). Its DOS goes in drive :0 (insert_model_dos()). */
+static void write_first_config(void)
+{
+	static const char *const dirs[] = {"disks", "programs", "cassettes", "states",
+	                                    "harddisks", "printer"};
+	char path[300];
+	FILE *f;
+	unsigned i;
+	int model = 5;
+	for (i = 0; i < sizeof dirs / sizeof dirs[0]; i++) {
+		bmtrs80_card_path(path, sizeof path, dirs[i], "");
+		mkdir(path, 0777);
+	}
+	if (bmtrs80_have_rom(1))
+		model = 1;
+	f = fopen(config_path, "w");
+	if (f == NULL) {
+		printf("BMTRS80: cannot write %s\n", config_path);
+		return;
+	}
+	fprintf(f, "# SDLTRS's settings for BMTRS80 (written by SDLTRS's menu, F7)\n");
+	fprintf(f, "model = %s\n", model == 5 ? "4P" : "1");
+	fprintf(f, "romfile1 = %s\n", bmtrs80_rom_path(1));
+	fprintf(f, "romfile3 = %s\n", bmtrs80_rom_path(3));
+	fprintf(f, "romfile4p = %s\n", bmtrs80_rom_path(5));
+	bmtrs80_card_path(path, sizeof path, "disks", "");
+	fprintf(f, "diskdir = %s\n", path);
+	fprintf(f, "disksetdir = %s\n", path);
+	bmtrs80_card_path(path, sizeof path, "cassettes", "");
+	fprintf(f, "cassdir = %s\n", path);
+	bmtrs80_card_path(path, sizeof path, "states", "");
+	fprintf(f, "statedir = %s\n", path);
+	bmtrs80_card_path(path, sizeof path, "harddisks", "");
+	fprintf(f, "harddir = %s\n", path);
+	bmtrs80_card_path(path, sizeof path, "printer", "");
+	fprintf(f, "printerdir = %s\n", path);
+	fclose(f);
+	printf("BMTRS80: wrote %s\n", config_path);
+}
+
+void bmtrs80_main(void)
+{
+	char *argv[3];
+	int pitch;
+
+	if (host_video_init(BMTRS80_FB_W, BMTRS80_FB_H, &fb_pixels, &pitch) != 0) {
+		printf("BMTRS80: no display\n");
 		for (;;)
 			host_sleep_us(1000000);
 	}
 	fb_pitch_px = pitch / 2;
 	clear_framebuffer();
-	bmti994a_screen_init(fb_pixels, fb_pitch_px);
+	bmtrs80_screen_init(fb_pixels, fb_pitch_px);
 	apply_view();
-	host_display_match_rate(ti_rate());
+	host_display_match_rate(TRS80_RATE);
 	measure_refresh_rate();
+	machine_rate = TRS80_RATE;
 
-	bmti994a_sound_open();
-	bmti994a_roms_prepare();
-	if (start_machine() != 0)
-		stopped(error_text);
+	bmtrs80_sound_open();
+	bmtrs80_roms_prepare();
+
+	bmtrs80_card_path(config_path, sizeof config_path, "", "bmtrs80.t8c");
+	if (access(config_path, R_OK) != 0)
+		write_first_config();
+	argv[0] = "bmtrs80";
+	argv[1] = config_path;
+	argv[2] = NULL;
+	trs_parse_command_line(2, argv);
+	/* BMTRS80 scales the picture itself, and has no windows. */
+	scale = 1;
+	fullscreen = 0;
+	trs_show_led = host_option_int("disk_activity", trs_show_led) != 0;
+
+	trs_sdl_init();
+	insert_model_dos(FALSE);
+	power_on();
 	apply_view();
+	printf("BMTRS80: %s\n", bmtrs80_machine_text());
 
 	last_second = host_time();
-	frames_at_second = ti_frames();
+	t_at_second = z80_state.t_count;
+	/* SDLTRS from here on, for ever. */
+	z80_run(1);
+	printf("BMTRS80: the emulator stopped\n");
 	for (;;) {
-		double now;
-
-		if (bmti994a_read_input()) {
-			bmti994a_release_keys();
-			bmti994a_menu();
-			apply_view();
-			bmti994a_screen_copy(TRUE);
-			frame_due = 0.0;
-			last_second = host_time();
-			frames_at_second = ti_frames();
-		}
-
-		/* A frame: the TI runs until its next vertical retrace. */
-		ti_run_frame();
-		bmti994a_sound_frame();
-
-		if (!osd_view) {
-			int w, h;
-			double aspect;
-			bmti994a_screen_copy(FALSE);
-			bmti994a_screen_view(&w, &h, &aspect);
-			bmti994a_draw_disk_activity(fb_pixels, fb_pitch_px, w, h);
-			if (osd_draw_notification(fb_pixels, fb_pitch_px, w, h))
-				bmti994a_screen_dirty_bottom();
-		}
-		host_video_present(vsync_lock);
-		if (!vsync_lock) {
-			/* Paced by the clock instead. */
-			double period = 1.0 / ti_rate();
-			now = host_time();
-			if (frame_due == 0.0 || now - frame_due > 0.25)
-				frame_due = now;
-			frame_due += period;
-			if (frame_due > now)
-				host_sleep_us((unsigned) ((frame_due - now) * 1000000.0));
-		}
-
-		now = host_time();
-		write_back_disks(now);
-		if (now - last_second >= 1.0) {
-			speed_percent = (int) ((ti_frames() - frames_at_second) / (now - last_second)
-			                       / ti_rate() * 100.0 + 0.5);
-			last_second = now;
-			frames_at_second = ti_frames();
-			match_display_rate();
-			sync_files();
-			bmti994a_check_usb_sticks();
-			show_network_address();
-		}
-		handle_requests();
+		bmtrs80_poll(TRUE);
+		host_sleep_us(10000);
 	}
 }

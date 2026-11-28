@@ -55,7 +55,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 // IN THE SOFTWARE.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // The 3D GPU, V3D 4.2 on the Pi 4 and V3D 7.1 on the Pi 5: powers it up,
 // sets up its MMU and runs rendering jobs written as control lists (cl.h).
@@ -80,8 +80,8 @@
 //    maintenance).
 //
 
-#ifndef BMTI994A_V3D_GPU_H_
-#define BMTI994A_V3D_GPU_H_
+#ifndef BMTRS80_V3D_GPU_H_
+#define BMTRS80_V3D_GPU_H_
 
 #include <stdint.h>
 #include <stddef.h>

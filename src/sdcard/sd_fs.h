@@ -17,12 +17,12 @@
 //
 // From BMC64's src/sdcard/sd_fs.h, unchanged.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A. Paths may name a volume (a USB
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80. Paths may name a volume (a USB
 // stick), and sd_path_space_kb(), from BMA800XL.
 //
 // File access on the SD card, for the code from BMC64: the web UI, the log
 // file and the Wi-Fi checks. Paths are absolute on the card
-// ("/bmti994a.cfg"); the card's volume is added here. A path that names its
+// ("/bmtrs80.cfg"); the card's volume is added here. A path that names its
 // own volume ("USB:/disks/x.dsk", a USB stick) is used as it is.
 //
 // sd_fs_fatfs.c implements this on the Pi with FatFs; tools/sdcard/

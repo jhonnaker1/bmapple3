@@ -1,5 +1,5 @@
 #
-# Makefile for the BMTI994A kernel image.
+# Makefile for the BMTRS80 kernel image.
 #
 # Run ./make_all.sh once first; it builds circle-stdlib and then this.
 # After that "make" rebuilds the kernel image for the board circle-stdlib is
@@ -20,23 +20,22 @@ include third_party/circle-stdlib/Config.mk
 # pick the board's display and sound code.
 include $(CIRCLEHOME)/Config.mk
 
-BMTI994A_VERSION ?= $(shell tools/version.sh --semver)
-BMTI994A_GIT ?= $(shell tools/version.sh --git)
-TI99SIM := third_party/ti99sim
-# The ti99sim commit the submodule is at.
-TI99SIM_VERSION := $(shell git -C third_party/ti99sim rev-parse --short HEAD 2>/dev/null || echo unknown)
+BMTRS80_VERSION ?= $(shell tools/version.sh --semver)
+BMTRS80_GIT ?= $(shell tools/version.sh --git)
+SDLTRS := third_party/sdltrs/src
+# The SDLTRS commit the submodule is at.
+SDLTRS_VERSION := $(shell git -C third_party/sdltrs rev-parse --short HEAD 2>/dev/null || echo unknown)
 
-include src/port/ti99sim.mk
+include src/port/sdltrs.mk
 
 BUILD := build
-TI99SIM_OBJS := $(addprefix $(BUILD)/ti99sim/,$(TI99SIM_CORE_SRCS:.cpp=.o))
-TI99SIM_LIB := $(BUILD)/libti99sim.a
-PORT_CXX_OBJS := $(addprefix $(BUILD)/port/,$(TI99SIM_PORT_CXX_SRCS:.cpp=.o))
+SDLTRS_OBJS := $(addprefix $(BUILD)/sdltrs/,$(SDLTRS_SRCS:.c=.o))
+SDLTRS_LIB := $(BUILD)/libsdltrs.a
 
 OBJS = src/main.o src/kernel.o src/logging.o src/options.o \
        src/port/platform.o src/port/menu.o src/port/osd.o \
-       src/port/fswrap.o src/port/usbsticks.o \
-       $(addprefix src/port/,$(TI99SIM_PORT_SRCS:.c=.o)) $(PORT_CXX_OBJS) \
+       src/port/fswrap.o src/port/usbsticks.o src/port/posix_extra.o \
+       $(addprefix src/port/,$(SDLTRS_PORT_SRCS:.c=.o)) \
        src/network.o src/network_time_sync.o \
        src/webui/webui.o src/webui/webui_http.o src/webui/webui_fs.o \
        src/webui/webui_machine.o src/webui/webui_assets.o \
@@ -72,38 +71,34 @@ include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) -I $(CIRCLEHOME)/addon/fatfs
 
-# See src/port/fswrap.c
+# See src/port/fswrap.c; exit() is SDLTRS's Quit (platform.c).
 LDFLAGS += --wrap=stat --wrap=lstat --wrap=open --wrap=fopen --wrap=opendir \
-           --wrap=readdir --wrap=closedir --wrap=unlink --wrap=rename --wrap=mkdir
+           --wrap=readdir --wrap=closedir --wrap=unlink --wrap=rename --wrap=mkdir \
+           --wrap=exit
 
-VERSION_DEFINES = -DBMTI994A_VERSION=\"$(BMTI994A_VERSION)\" \
-                  -DBMTI994A_GIT=\"$(BMTI994A_GIT)\" -DTI99SIM_GIT=\"$(TI99SIM_VERSION)\"
+VERSION_DEFINES = -DBMTRS80_VERSION=\"$(BMTRS80_VERSION)\" \
+                  -DBMTRS80_GIT=\"$(BMTRS80_GIT)\" -DSDLTRS_GIT=\"$(SDLTRS_VERSION)\"
 CFLAGS += $(VERSION_DEFINES)
 CPPFLAGS += $(VERSION_DEFINES)
 
 src/port/%.o src/port/%.d: CFLAGS += -std=gnu11
 
-# ti99sim (and the port's C++ files, which use its headers): compiled into
-# build/ so the submodule stays clean, with ti99sim's own options
-# (ti99sim.mk). Static pattern rules: Circle's own %.o: %.cpp (Rules.mk)
-# would otherwise be used for the port's, which are next to their .o's in
-# src/port (make 3.81, macOS's, takes the first rule that matches).
-TI99SIM_FLAGS = $(TI99SIM_CXXFLAGS) -I src/port/compat -I $(TI99SIM)/include -I src/port
-
-$(TI99SIM_OBJS): $(BUILD)/ti99sim/%.o: $(TI99SIM)/src/core/%.cpp
+# SDLTRS: compiled into build/ so the submodule stays clean, with its
+# own options (sdltrs.mk). A static pattern rule: Circle's own %.o: %.c
+# (Rules.mk) would otherwise be tried first (make 3.81, macOS's, takes
+# the first rule that matches).
+$(SDLTRS_OBJS): $(BUILD)/sdltrs/%.o: $(SDLTRS)/%.c src/port/compat/SDL.h
 	@mkdir -p $(dir $@)
-	@echo "  CPP   $<"
-	@$(CPP) $(CPPFLAGS) $(TI99SIM_FLAGS) -c -o $@ $<
+	@echo "  CC    $<"
+	@$(CC) $(CFLAGS) $(SDLTRS_CFLAGS) -c -o $@ $<
 
-$(PORT_CXX_OBJS): $(BUILD)/port/%.o: src/port/%.cpp src/port/bmti994a.h src/port/ti_machine.h
-	@mkdir -p $(dir $@)
-	@echo "  CPP   $<"
-	@$(CPP) $(CPPFLAGS) $(TI99SIM_FLAGS) -c -o $@ $<
-
-$(TI99SIM_LIB): $(TI99SIM_OBJS)
+$(SDLTRS_LIB): $(SDLTRS_OBJS)
 	@echo "  AR    $@"
 	@rm -f $@
-	@$(AR) cr $@ $(TI99SIM_OBJS)
+	@$(AR) cr $@ $(SDLTRS_OBJS)
+
+# The port's files see SDLTRS's headers and compat/SDL.h.
+src/port/%.o src/port/%.d: CFLAGS += -I src/port/compat -I $(SDLTRS)
 
 # The web UI's pages are compiled in. Regenerate them when they change.
 WEBUI_ASSETS = $(shell find src/webui/assets -type f)
@@ -111,7 +106,7 @@ src/webui/webui_assets.c: $(WEBUI_ASSETS) tools/gen_webui_assets.py
 	@echo "  GEN   $@"
 	@python3 tools/gen_webui_assets.py
 
-$(TARGET).img: $(TI99SIM_LIB)
+$(TARGET).img: $(SDLTRS_LIB)
 
 ifneq ($(filter 4 5,$(RASPPI)),)
 VIDEOCORE_LIBS :=
@@ -125,7 +120,7 @@ VIDEOCORE_LIBS := \
 	$(CIRCLEHOME)/addon/linux/liblinuxemu.a
 endif
 
-LIBS := $(TI99SIM_LIB) \
+LIBS := $(SDLTRS_LIB) \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libm.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libc.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libcirclenewlib.a \

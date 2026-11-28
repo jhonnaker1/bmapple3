@@ -18,7 +18,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
-# Modified for BMApple2, BMAtariST and BMTI994A.
+# Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 #
 # Tests the shared Pi 4/5 ARM smooth scaling and CRT shader (src/av/scaler.*)
 # and how a frame is shared between cores (src/av/frameshare.h) on the PC.

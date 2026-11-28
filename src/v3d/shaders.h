@@ -17,15 +17,15 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // The compiled GPU shader programs (tools/v3dshader): the generated
 // headers, shader_*.h for V3D 4.2 or shader71_*.h for V3D 7.1, each
 // included once, in shaders.cpp.
 //
 
-#ifndef BMTI994A_V3D_SHADERS_H_
-#define BMTI994A_V3D_SHADERS_H_
+#ifndef BMTRS80_V3D_SHADERS_H_
+#define BMTRS80_V3D_SHADERS_H_
 
 #include "shader.h"
 

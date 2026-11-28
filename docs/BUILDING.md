@@ -1,6 +1,6 @@
 # Build Instructions
 
-BMTI994A builds on Linux (Debian, Ubuntu, WSL) and macOS.
+BMTRS80 builds on Linux (Debian, Ubuntu, WSL) and macOS.
 
 ## Prerequisites
 
@@ -25,17 +25,17 @@ uses `wget`; without them, `make_all.sh` and `make_wifi_firmware.sh` use
 stand-ins (the manuals aren't needed, and `curl` does the download).
 
 The Arm GNU Toolchain 15.2.rel1 is downloaded into
-`~/.cache/bmti994a/toolchains` the first time a build needs it
+`~/.cache/bmtrs80/toolchains` the first time a build needs it
 (`get_gnu_toolchain.sh`), built for your computer (Linux or macOS):
 `arm-none-eabi` for the 32-bit Pi Zero, 2 and 3 kernels, `aarch64-none-elf`
 for the 64-bit Pi 4 and 5 kernels. If it can't be downloaded,
-`BMTI994A_ALLOW_ANY_TOOLCHAIN=1` lets the build use whatever
+`BMTRS80_ALLOW_ANY_TOOLCHAIN=1` lets the build use whatever
 `arm-none-eabi-gcc` (or `aarch64-none-elf-gcc`) is on the PATH.
 
 ## Downloading the files
 
 ```
-git clone --recursive https://github.com/jhonnaker1/bmti994a.git
+git clone --recursive https://github.com/jhonnaker1/bmtrs80.git
 ```
 
 or, in an existing clone, `git submodule update --init --recursive`.
@@ -83,7 +83,7 @@ rebooted from there, without touching the SD card.
    `clean_all.sh` or a change to the patches or circle-stdlib. To change
    board, run `clean_all.sh` first (make_all.sh refuses otherwise).
 3. `source get_gnu_toolchain.sh && make` rebuilds just the kernel (for the
-   Pi 4 and 5: `BMTI994A_AARCH=64 source get_gnu_toolchain.sh && make`).
+   Pi 4 and 5: `BMTRS80_AARCH=64 source get_gnu_toolchain.sh && make`).
 4. `./make_wifi_firmware.sh DIR` puts the Wi-Fi firmware in `DIR/firmware`
    (`build_sdcard.sh` does this).
 
@@ -95,15 +95,16 @@ for how the Pi 4 and 5 builds differ.
 
 ## Testing on a PC
 
-`tools/hostsim` builds the emulator port (TI-99/Sim plus `src/port/`) for
+`tools/hostsim` builds the emulator port (SDLTRS plus `src/port/`) for
 the PC, with a simulated display, sound and input in place of the Raspberry
-Pi. It runs scripted tests on a stand-in console ROM (the TI's own can't be
-shipped): the ROM files made from dumps, the display lock and timer pacing
-(NTSC and PAL), the sound at 44.1 and 48 kHz, the keyboard, the menu, saved
-settings and states, joysticks, cartridges, web UI requests and the power
-key. With `BMTI994A_ROMS` set to a folder with the TI's ROMs (MAME's sets
-will do), they also run TI BASIC programs and save and load them on a disk
-image (see [SIMULATOR.md](SIMULATOR.md)).
+Pi. It runs scripted tests on the Model 4P's free boot ROM (Tandy's can't
+be shipped): the first settings, the screen, the sound at 44.1 and 48 kHz,
+the menu, saved settings and states, the joystick, SDLTRS's menu, web UI
+requests, USB sticks and the power key. It fetches LS-DOS 6.3.1 from Tim
+Mann's site into `~/.cache/bmtrs80` to start it, list a disk and write to
+one. With `BMTRS80_ROMS` set to a folder with MAME's `trs80l2` and
+`trs80m3` sets, the Model I and III also start BASIC and run a program
+(see [SIMULATOR.md](SIMULATOR.md)).
 
 ```
 tools/hostsim/run_tests.sh
@@ -120,7 +121,7 @@ tools/hostsim/live.sh
 and open http://127.0.0.1:8064/ in a browser: the screen, keyboard,
 sound and gamepads (through the browser's Gamepad API) are in the page. The
 simulator's SD card is `tools/hostsim/out/live`, set up as the Pi's. This
-runs BMTI994A's port and TI-99/Sim on the PC, not the Pi kernel (no emulator
+runs BMTRS80's port and SDLTRS on the PC, not the Pi kernel (no emulator
 shows the Pi's VideoCore display). The web page is served on 127.0.0.1
 only.
 
@@ -162,27 +163,22 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/vchiqsound*`            | Sound through the VideoCore (from BMC64)    |
 | `src/options.*`              | `cmdline.txt` options                       |
 | `src/host.h`                 | Interface between kernel and emulator       |
-| `src/port/platform.c`        | The front end: starting the TI from the card's ROMs, settings, the frame loop, writing disks back, web UI requests |
-| `src/port/machine.cpp`       | TI-99/Sim's TI run a frame at a time; its sound chip, made in step with the CPU |
-| `src/port/vdp_render.cpp`    | Draws the TMS9918A's picture each frame     |
-| `src/port/screen.c`          | The picture, its border and colours to the display |
-| `src/port/audio.c`           | The sound output, kept in step with the display |
-| `src/port/keymap.cpp`        | USB HID usages to the TI's keyboard         |
-| `src/port/input.c`           | Keyboard, gamepads and GPIO joysticks into the TI |
-| `src/port/roms.c`            | The ROMs on the card                        |
-| `src/port/roms_make.cpp`     | TI-99/Sim's .ctg files made from ROM dumps  |
-| `src/port/ti_support.cpp`    | TI-99/Sim's support.cpp for the SD card     |
-| `src/port/ti_stateobject.cpp`| TI-99/Sim's stateobject.cpp, for every computer's number types |
-| `src/port/statusbar.c`       | The disk activity light                     |
-| `src/port/menu.c`, `osd.c`, `font_ti.h` | The menu, its on-screen display and font |
-| `src/port/fswrap.c`          | TI-99/Sim's file calls on the Pi (`--wrap`): `stat()` of the card's root, which FatFs can't do, and the USB sticks' folders |
+| `src/port/platform.c`        | The front end: starting SDLTRS with its settings, its hooks (the screen, sound, input and menu while it runs), web UI requests |
+| `src/port/compat/SDL.h`      | The part of SDL 1.2 SDLTRS uses, SDL's names and values (and `sys/termios.h` for its serial port) |
+| `src/port/sdl_shim.c`        | That part of SDL on the Pi: surfaces, events from the USB keyboard and mouse, the clock, the sound callback |
+| `src/port/screen.c`          | SDLTRS's screen and the monitor's colour to the display |
+| `src/port/audio.c`           | SDLTRS's sound to the output, kept about half full |
+| `src/port/input.c`           | Keyboard, mouse, gamepads and GPIO joysticks into SDLTRS |
+| `src/port/roms.c`            | The ROMs on the card, made from MAME's chips |
+| `src/port/menu.c`, `osd.c`, `font_trs.h` | The menu, its on-screen display and font (`tools/make_font.py`) |
+| `src/port/fswrap.c`          | SDLTRS's file calls on the Pi (`--wrap`): `stat()` of the card's root, which FatFs can't do, and the USB sticks' folders |
 | `src/port/usbsticks.c`       | USB sticks in the menu's file browser; pulling one out takes its disks out |
-| `src/port/compat/`           | `endian.h`, and a header included before TI-99/Sim's files |
-| `src/port/ti99sim.mk`        | Which TI-99/Sim sources are built, and how  |
+| `src/port/posix_extra.c`     | `access()`, `chmod()`, `umask()` for newlib |
+| `src/port/sdltrs.mk`         | Which SDLTRS sources are built, and how     |
 | `src/patches/`               | Changes applied to Circle and circle-newlib by `make_all.sh` |
 | `src/pi45/`                  | Pi 5 fan control and power button           |
 | `sdcard/`                    | Files for the SD card                       |
-| `third_party/ti99sim`        | TI-99/Sim (submodule)                       |
+| `third_party/sdltrs`         | SDLTRS (submodule)                          |
 | `third_party/circle-stdlib`  | Circle and newlib (submodule)               |
 | `src/av/`                    | Shared Pi 4/5 video, ARM scaling / CRT shader and sound |
 | `src/v3d/`                   | Shared Pi 4/5 GPU driver and CRT rendering  |

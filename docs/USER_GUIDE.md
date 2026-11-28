@@ -1,185 +1,217 @@
-# BMTI994A User Guide
+# BMTRS80 User Guide
 
-BMTI994A turns a Raspberry Pi into a Texas Instruments TI-99/4A home
-computer. It runs the TI-99/Sim emulator on the bare hardware, so it starts
-in a couple of seconds and can be switched off at any time.
+BMTRS80 turns a Raspberry Pi into a Radio Shack TRS-80: a Model I, Model
+III, Model 4 or Model 4P. It runs the SDLTRS emulator on the bare hardware,
+so it starts in a couple of seconds and can be switched off at any time.
 
 ## The SD card
 
 | File or folder   | What it is                                                  |
 |------------------|-------------------------------------------------------------|
-| `kernel8-rpi4.img`, `kernel_2712.img`, `kernel8-32.img`, `kernel7.img`, `kernel.img` | BMTI994A for the Pi 4 and Pi 400, the Pi 5, 500 and 500+, the Pi 3 and Zero 2 W, the Pi 2, and the Pi Zero and Zero W |
+| `kernel8-rpi4.img`, `kernel_2712.img`, `kernel8-32.img`, `kernel7.img`, `kernel.img` | BMTRS80 for the Pi 4 and Pi 400, the Pi 5, 500 and 500+, the Pi 3 and Zero 2 W, the Pi 2, and the Pi Zero and Zero W |
 | `bootcode.bin`, `start.elf`, `fixup.dat`, `start4.elf`, `fixup4.dat`, `armstub8-rpi4.bin`, `*.dtb`, `overlays/` | Raspberry Pi firmware |
 | `config.txt`     | Raspberry Pi firmware settings: the display mode            |
-| `cmdline.txt`    | BMTI994A's options (see Options)                            |
-| `bmti994a.cfg`   | Settings changed in BMTI994A's menu: the TI's and BMTI994A's (written by BMTI994A) |
-| `roms/`          | The TI's ROMs: yours (see The TI's ROMs), and the files BMTI994A makes from them |
-| `cartridges/`    | Cartridges                                                  |
-| `disks/`         | Disk images                                                 |
-| `snapshots/`     | Saved states                                                |
+| `cmdline.txt`    | BMTRS80's options (see Options)                             |
+| `bmtrs80.cfg`    | Settings changed in BMTRS80's menu (written by BMTRS80)     |
+| `bmtrs80.t8c`    | SDLTRS's settings: the model, the disks, the ROM files and the rest (written the first time, and by Keep These Settings or SDLTRS's menu) |
+| `roms/`          | The TRS-80's ROMs: yours (see The ROMs)                     |
+| `disks/`         | Floppy disk images                                          |
+| `programs/`      | Programs (`.cmd`)                                           |
+| `cassettes/`     | Cassette images                                             |
+| `harddisks/`     | Hard disk images                                            |
+| `states/`        | Saved states                                                |
+| `printer/`       | What the TRS-80 prints                                      |
 | `firmware/`      | Wi-Fi firmware                                              |
-| `licenses/`      | The licences of the software in BMTI994A                    |
+| `licenses/`      | The licences of the software in BMTRS80                     |
 
-A disk the TI has written to is written back to its image on the card two
-seconds after the TI stops using its disks, and BMTI994A pushes everything
-out to the card every second, so the Pi can be switched off at any time
-(give it a few seconds after saving).
+SDLTRS writes to a disk image as the TRS-80 writes to the disk, and
+BMTRS80 pushes everything out to the card every second, so the Pi can be
+switched off at any time (give it a few seconds after saving).
 
-## The TI's ROMs
+## The ROMs
 
-The TI's operating system and TI BASIC are in its console's ROM and GROMs,
-which are Texas Instruments' and copyrighted, so they aren't on the card.
-Copy yours to the `roms` folder; [ROMS.txt](ROMS.txt) (also
-`roms/README.txt` on the card) says which files. MAME's sets work as they
-are, unzipped: `ti99_4a` for the console, `ti99_fdc` for the Disk
-Controller, `ti99_speech` for the Speech Synthesizer. When it starts,
-BMTI994A makes TI-99/Sim's files from them (`TI-994A.ctg`, `ti-disk.ctg`
-and `spchrom.bin`); once they're made, the dumps can go.
+The Model I, III and 4 start from Tandy's ROMs, with Microsoft's BASIC in
+them. They are copyrighted, so they aren't on the card. Copy yours to the
+`roms` folder; [ROMS.txt](ROMS.txt) (also `roms/README.txt` on the card)
+says which files. MAME's `trs80l2` and `trs80m3` sets work as they are,
+unzipped: BMTRS80 puts their chips together into SDLTRS's `level2.rom`
+and `model3.rom` when it starts.
 
-Without a console ROM, BMTI994A says so; copy the ROMs (the web UI can, over
-the network) and reboot.
+A model without its ROM starts SDLTRS's stand-in, which says so.
 
-The console starts on its title screen: press a key, then 1 for TI BASIC
-(or the number of the cartridge's program).
+The Model 4P needs no ROM file: SDLTRS has a free boot ROM for it, written
+by Peter Cervasio for xtrs, which starts LS-DOS 6.3.1 from the disk in
+drive :0.
 
-## Cartridges
+The first time BMTRS80 starts, it is a Model I if `level2.rom` is there,
+and otherwise a Model 4P.
 
-*Cartridge* in the menu, *Insert a Cartridge...*: the TI starts again with
-it, as when a cartridge is plugged into a real one (it is kept in the slot
-when BMTI994A starts again). *Take the Cartridge Out* starts the TI again
-without it.
+## Disk operating systems
 
-Cartridges are TI-99/Sim's `.ctg` files, or the ROM files other emulators
-use: `name-C.bin` (the ROM at >6000, in banks of 8K if it's bigger),
-`name-D.bin` (its second bank, for cartridges dumped that way) and
-`name-G.bin` (its GROMs), or `name-8.bin` and `name-9.bin` (bank switched
-ROMs, `9` with its banks the other way round). Choose any of a cartridge's
-files: BMTI994A makes `name.ctg` from them in the `cartridges` folder,
-which is what is used from then on. A `.dat` recipe (TI-99/Sim's
-`convert-ctg` format, naming files in the same folder) is made into a
-`.ctg` too.
+Each model starts its own DOS by itself. When drive :0 is empty, or holds
+another model's DOS after *Machine*, *Model*, BMTRS80 puts the model's DOS
+in it from the `disks` folder:
 
-Mini Memory and other cartridges with battery backed memory keep it in a
-`.ram` file in the root of the card.
+| Model     | DOS in drive :0 |
+|-----------|-----------------|
+| Model I   | LDOS 5.3.1 for the Model I (`ld1-531.dsk`, on the card) |
+| Model III | LDOS 5.3.1 for the Model III (`ld3-531.dsk`, on the card) |
+| Model 4   | LDOS 5.3.1 for the Model III (`ld3-531.dsk`), in the Model 4's Model III mode |
+| Model 4P  | LS-DOS 6.3.1 (`ld4-631.dsk`) |
+
+Roy Soltoff and William Schroeder let anyone redistribute LDOS and LS-DOS
+([Tim Mann's site](https://tim-mann.org/misosys.html)). LS-DOS 6.3.1 isn't
+on the card, as its disk also has Microsoft's Model 4 BASIC: get the
+"Model 4 disk image" (`ld4-631.zip`) there and unzip `ld4-631.dsk` into
+the `disks` folder.
+
+To start in BASIC instead, choose *Disks*, *Start in BASIC*: drive :0 is
+emptied and the Model I, III or 4 starts again in BASIC (switching it off
+and on keeps it there; a reboot or a new model puts the DOS back). To
+never have a DOS put in, turn *Disks*, *Put the Model's DOS in Drive :0*
+off (`auto_dos=0`). The 4P has no BASIC in its ROM.
+
+Their dates end in 2011: type a date before 2012 when LS-DOS asks (LDOS
+takes the Pi's clock and shows 2026 as 1926). Without a DOS for the model,
+the Model I, III and 4 go to BASIC (BMTRS80 holds Break as they start).
+
+Most TRS-80 software, games included, is for the Model I and III, and the
+Model 4 runs it in its Model III mode, under LDOS. LS-DOS 6 can't read
+those disks (it says `[No Disk]`): for Model 4 software, put `ld4-631.dsk`
+in the Model 4's drive :0, or use the 4P. The 4P runs only Model 4
+software here (a Model III disk needs Tandy's `MODELA/III` on it).
+
+## Models
+
+*Machine*, *Model* in the menu switches between the Model I, III, 4 and
+4P; the TRS-80 starts afresh as the new model. *Keep These Settings* saves
+the model (and the disks, and everything else SDLTRS knows) in
+`bmtrs80.t8c` for the next boot.
+
+- **Model I**: Level II BASIC, 64x16 characters, with its Expansion
+  Interface's disk controller. With no disk in drive :0, a Model I waits
+  for one with a blank screen unless Break is held as it starts: BMTRS80
+  holds it for it, and it goes to BASIC (press Enter at *MEMORY SIZE?*).
+- **Model III**: its BASIC, or a disk in drive :0. With no disk there it
+  would ask *Diskette?* and wait; BMTRS80 holds Break for it, as for the
+  Model I, and it asks *Cass?* (Enter is fine), then *Memory Size?*.
+- **Model 4**: starts from the Model III's ROM, as a real one does, and
+  runs Model III software or the Model 4's own (LS-DOS 6, 80x24
+  characters).
+- **Model 4P**: the boot ROM starts the disk in drive :0.
+
+SDLTRS's menu (F7, or *SDLTRS's Menu* in BMTRS80's) has the rest: the
+memory, the clones (the EACA Video Genie, Genie III and others, the LNW80,
+the CP-500...), the hi-res graphics boards, the character sets, the
+colours, hard disks and more.
 
 ## Disks
 
-The TI's disks need its Disk Controller, whose ROM goes in `roms` too. With
-it, *Disks* in the menu has the three drives, DSK1 to DSK3: *Insert a
-Disk...* and choose an image: `.dsk` (V9T9 sector dumps or PC99 track
-dumps), `.hfe` or `.pc99`. In TI BASIC, `OLD DSK1.NAME` loads a program and
-`SAVE DSK1.NAME` saves one; cartridges like Editor/Assembler and
-Extended BASIC load programs from disks.
+*Disks* in the menu has the four floppy drives, :0 to :3: *Insert a
+Disk...* and choose an image: JV1, JV3 or DMK, named `.dsk` or `.dmk`. The
+TRS-80 starts from the disk in drive :0 (switch it off and on, or press
+F10, after putting one in). Hard disk images (`.hdv`) are in SDLTRS's menu
+(F7).
 
-TI's Disk Controller reads single density disks only, as on a real TI:
-single sided (90 KB images) and double sided (180 KB). A double density
-image (360 KB) gives `I/O ERROR 02`. Its files can often be copied onto a
-180 KB image on a PC, if they fit.
+A disk image that is read only on the card is a write protected disk.
 
-Extended BASIC runs `DSK1.LOAD` by itself when it starts, if there is one;
-put a disk in DSK2 to get to its prompt first.
+## Programs and cassettes
+
+*Programs and Cassettes*: *Run a Program (.cmd)* loads a TRS-80 program
+into memory and runs it, without a disk. *Insert a Cassette* puts a
+cassette image (`.cas`, `.cpt` or `.wav`) in the recorder, for the TRS-80
+to `CLOAD` (or `SYSTEM`) from.
 
 ## USB sticks
 
-Cartridges and disk images can also be on USB sticks (FAT32 or FAT16, up
-to three). While one is plugged in, the card's top folder in the menu's
-file browser has a folder for it: **USB:** for the first stick plugged in,
-then **USB2:** and **USB3:**. Go into it to choose a file on the stick;
-**..** at its top goes back to the card. A stick plugged in while the
-browser shows the card's top folder appears once the folder is opened
-again.
+Disk images, programs and cassettes can also be on USB sticks (FAT32 or
+FAT16, up to three). While one is plugged in, the card's top folder in the
+menu's file browser has a folder for it: **USB:** for the first stick
+plugged in, then **USB2:** and **USB3:**. Go into it to choose a file on
+the stick; **..** at its top goes back to the card. A stick plugged in
+while the browser shows the card's top folder appears once the folder is
+opened again.
 
-A cartridge is read when it goes in (and made into a `.ctg` in the card's
-`cartridges` folder), so it stays in the slot when the stick is pulled out.
-Pulling a stick out takes the disks loaded from it out of their drives.
-What the TI writes to a disk reaches the stick two seconds after the disk
-drive stops, as on the card, so wait that long before pulling it out.
-`bmti994a.cfg` keeps the disks, so they go in again at the next boot if
-the stick is in.
+A program is read into memory when it is run, so it stays there when the
+stick is pulled out. Pulling a stick out takes the disks loaded from it
+out of their drives.
 
 ## Saved states
 
-*Save State* keeps the whole machine (its memory, chips and CPU, the
-cartridge and the disks in its drives) in one of four slots, in the card's
-`snapshots` folder; *Load State* brings it back exactly as it was.
+*Save State* keeps the whole machine (its memory, chips and CPU, and the
+names of the disks in its drives) in one of ten slots, in the card's
+`states` folder; *Load State* brings it back exactly as it was.
 
 ## The menu
 
 **F12** (or a gamepad's Home, or Select and Start together) opens the menu,
-and the TI stops while it's open. The arrow keys (or the D-pad) move,
+and the TRS-80 stops while it's open. The arrow keys (or the D-pad) move,
 **Enter** (or A) chooses, **Esc** (or B) goes back, and F12 again closes it.
 
 | Item          | What it has |
 |---------------|-------------|
-| Cartridge     | Insert a cartridge, or take it out |
-| Disks         | DSK1 to DSK3: insert, eject |
-| Save State, Load State | Four slots |
-| Restart       | Switching the TI off and on |
-| Machine       | The console ROM, the TV standard (NTSC or PAL), the Speech Synthesizer, the Disk Controller, Alpha Lock |
-| Joysticks     | What the TI's two joysticks are |
-| Video         | Screen size, frame lock, CRT effect, smooth scaling, disk activity, colours, the sprite limit |
+| Disks         | Drives :0 to :3: insert, eject; Start in BASIC; whether the model's DOS goes in drive :0 |
+| Programs and Cassettes | Run a program, insert or take out a cassette |
+| Save State, Load State | Ten slots |
+| Reset         | The reset button |
+| Switch the TRS-80 Off and On | Starting it afresh |
+| Machine       | The model, its ROM, turbo, SDLTRS's menu, Keep These Settings |
+| SDLTRS's Menu | SDLTRS's own menu (F7) |
+| Joystick      | What the TRS-80's joystick is |
+| Video         | Screen size, CRT effect, smooth scaling, disk lights, the monitor's colour |
 | Sound         | Volume, HDMI or the headphone jack |
 | Network       | Ethernet or Wi-Fi, the web UI |
 | About         | Versions, the machine, the display, how fast the emulation runs |
 
 The menu's last line shows how fast the emulation runs, as a percentage of
-the real machine's speed. Under 100% the Pi can't keep up.
+the real machine's speed. Under 100% the Pi can't keep up. *Turbo* runs it
+as fast as the Pi can.
 
-Changes under *Machine* start the TI again. All the settings are kept in
-`bmti994a.cfg`.
+BMTRS80's settings are kept in `bmtrs80.cfg`, SDLTRS's in `bmtrs80.t8c`.
 
 ## Keyboard
 
-The TI-99/4A's keyboard has 48 keys; everything else is typed with Shift,
-Ctrl or Fctn. A PC keyboard is mapped to it like this (for a US layout
-keyboard):
+The keys are SDLTRS's: the TRS-80's keys are where an American keyboard
+has them, letters, digits and symbols typed as they are.
 
-| PC key                   | On the TI                                         |
-|--------------------------|---------------------------------------------------|
-| Letters, digits, Space, Enter, `= / ; , .` | The same keys                   |
-| Shift, Ctrl              | Shift, Ctrl                                       |
-| Alt (or Windows/Command) | Fctn                                              |
-| Caps Lock                | Alpha Lock: it stays down until pressed again, as the TI's latching key |
-| Symbols                  | Typed the TI's way: `"` is Fctn P, `'` Fctn O, `[ ]` Fctn R and T, `{ }` Fctn F and G, `\ |` Fctn Z and A, `` ` ~`` Fctn C and W, `?` Fctn I, `_` Fctn U, `-` Shift / |
-| Arrow keys               | Fctn E, S, D, X: the cursor                       |
-| Backspace                | Fctn S (back a character)                         |
-| Delete, Insert           | Fctn 1 (DEL), Fctn 2 (INS)                        |
-| F1 to F9                 | Fctn 1 to Fctn 9: DEL, INS, ERASE, CLEAR (the break key), BEGIN, PROC'D, AID, REDO, BACK |
-| F10                      | Fctn = (QUIT: the TI starts again)                |
-| Esc                      | Fctn 9 (BACK)                                     |
-| Tab                      | Fctn 7 (AID)                                      |
-| Home, Page Up, Page Down, End | Fctn 5 (BEGIN), 6 (PROC'D), 4 (CLEAR), 8 (REDO) |
-| Pause                    | Fctn 4 (CLEAR)                                    |
+| Key           | On the TRS-80                                            |
+|---------------|----------------------------------------------------------|
+| Esc           | Break                                                    |
+| Home, Delete  | Clear                                                    |
+| Arrow keys    | The arrow keys                                           |
+| Insert        | _ (underscore)                                           |
+| F1 to F3      | The Model III and 4's F1 to F3; on a Model I, F1 to F4 are _ \ ] ^ |
+| Left Ctrl     | Ctrl (Model 4), Clear (Model III)                        |
+| Numeric keypad | The joystick (8 up, 2 down, 4 left, 6 right, 0 fire)    |
+| F7            | SDLTRS's menu                                            |
+| F10           | The reset button; Shift+F10 switches it off and on       |
+| F11           | SDLTRS's list of its keys                                |
+| F12           | BMTRS80's menu                                           |
 
-F12 is BMTI994A's menu. The power key (a Pi 400's Fn+F10) shuts down.
+F8 and F9 (SDLTRS's quit and full screen) do nothing on the Pi. The power
+key (a Pi 400's Fn+F10) shuts down.
 
-TI BASIC wants its commands in capitals: keep Alpha Lock down (it is when
-BMTI994A starts, as most TI owners kept it). Lower case letters are shown
-as small capitals, as on the TI.
+## Joystick
 
-## Joysticks
-
-The TI has two joysticks. *Joysticks* in the menu sets what each is:
+SDLTRS emulates an Alpha Products joystick. *Joystick* in the menu sets
+what moves it:
 
 - **USB Gamepad 1** or **2**: the left stick or D-pad moves; A or B fires.
 - **GPIO Joystick 1** or **2**: a joystick wired to the GPIO header (below).
-- **Arrow Keys**: the cursor keys move and Right Ctrl fires (the arrow keys
-  are then not the cursor).
 
-By default gamepad 1 is joystick 1 and gamepad 2 joystick 2. A gamepad's
-other buttons are keys games ask for:
+The numeric keypad moves it too. A gamepad's other buttons are keys games
+ask for:
 
-| Gamepad button     | TI                                  |
+| Gamepad button     | TRS-80                              |
 |--------------------|-------------------------------------|
 | A, B               | Fire                                |
 | X                  | Space                               |
 | Y, Start           | Enter                               |
-| L, R               | 1 and 2 (the number of players, in many games) |
-| Home, Select+Start | BMTI994A's menu                     |
+| Home, Select+Start | BMTRS80's menu                      |
 
 **Joysticks on the GPIO header**: set `gpio_joysticks=1` in `cmdline.txt`,
 then reboot. The wiring is BMC64's "GPIO Config 1". The pins are active low
-(each switch connects the pin to ground) and BMTI994A turns on the Pi's
+(each switch connects the pin to ground) and BMTRS80 turns on the Pi's
 pull-ups:
 
 | Signal | Joystick 1 (GPIO) | Joystick 2 (GPIO) |
@@ -191,35 +223,32 @@ pull-ups:
 | Fire   | 23                | 19                |
 
 In the menus either GPIO joystick moves the cursor and fire chooses, as a
-gamepad's D-pad and A do.
+gamepad's D-pad and A do. Ground is on pins 6, 9, 14, 20, 25, 30, 34 or 39
+of the header. These are digital (switch) joysticks, like an Atari-style
+stick.
 
-Ground is on pins 6, 9, 14, 20, 25, 30, 34 or 39 of the header. These are
-digital (switch) joysticks, like an Atari-style stick with an adapter. The
-TI's own joysticks share one 9-pin plug between two sticks, so they need an
-adapter (or their wires) to reach the GPIO pins above.
+## Mouse
 
-## Display and timing
+A USB mouse is SDLTRS's emulated mouse, for programs that use it through
+SDLTRS's mouse driver (`xtrsmous`).
 
-An American TI-99/4A (NTSC) shows 59.94 frames a second, a European one
-(PAL, *Machine*, *TV Standard*) 50. When the display's refresh rate is
-within 2% of the TI's, each frame is shown on exactly one display refresh,
-which gives perfectly smooth scrolling. Otherwise the emulation keeps exact
-time and frames are shown as they come. `config.txt` sets the display to
-720p at 60 Hz; for a PAL TI choose `hdmi_mode=19` (50 Hz). On a Pi 4 or 5
-BMTI994A sets the display to the TI's exact rate itself (see
-[PI4.md](PI4.md)). `vsync=on` or `vsync=off` in `cmdline.txt` (or *Frame
-Lock* in the menu) forces one or the other.
+## Display
 
-The picture is the TMS9918A's 256x192 pixels with a border in its backdrop
-colour round it, as a TV showed it, at 4:3. The TMS9918A makes its colours
-as a TV signal, so emulators differ on them: *Video*, *Colours* chooses
-TI-99/Sim's, a measured TMS9918A's (the default), pure colours, or black
-and white. The TMS9918A shows at most four sprites on a line, and games
-that use more make them flicker; *Four Sprites a Line* off shows them all.
+SDLTRS draws the screen as the TRS-80 does: 64x16 characters on the Model
+I and III, 80x24 on the Model 4, and its graphics. Its lines are shown
+twice, filling a 4:3 screen as a TRS-80's monitor did. `config.txt` sets
+the display to 720p at 60 Hz; on a Pi 4 or 5 BMTRS80 sets it to 60 Hz
+itself (see [PI4.md](PI4.md)). SDLTRS keeps to the Pi's clock and the
+picture is shown as soon as it is drawn.
+
+*Video*, *Monitor* shows the picture as SDLTRS draws it (white on black
+unless its menu says otherwise), or as a green, amber or paper white
+monitor. *Show Disk Lights* turns SDLTRS's disk drive lights at the bottom
+of the screen on and off.
 
 ## Networking and the web UI
 
-BMTI994A can join your network over Ethernet or Wi-Fi and serve a web page
+BMTRS80 can join your network over Ethernet or Wi-Fi and serve a web page
 for managing the SD card from any browser on the same network, so files can
 be copied to and from the Pi without taking the card out. It is the web UI
 from BMC64.
@@ -250,24 +279,23 @@ The web UI has:
 
 - **Dashboard**: the Pi's model, address, uptime, temperature, power and
   throttling warnings and free space on the card. Buttons to **Restart**
-  the TI (as switching it off and on), **Reboot** BMTI994A, **Shut
+  the TRS-80 (as switching it off and on), **Reboot** BMTRS80, **Shut
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
   Web UI** until the next reboot.
 - **Files**: browse the SD card and USB sticks (a button for each drive
   while a stick is plugged in; reload the page after plugging one in);
-  upload (or drag and drop) files into a
-  folder, download, rename, delete, and create folders. Clicking a
-  cartridge (`.ctg`, or a cartridge's ROM file) **starts it**: it goes in
-  the slot and the TI starts again; clicking a disk image puts it in DSK1.
-  `cmdline.txt`, `config.txt`, `bmti994a.cfg` and `wpa_supplicant.conf`
-  can be **edited**
-  in the browser; changes take effect after a reboot, and the previous
-  version is kept as `.bak`.
+  upload (or drag and drop) files into a folder, download, rename, delete,
+  and create folders. Clicking a disk image **starts it**: it goes in drive
+  :0 and the TRS-80 starts from it; a program (`.cmd`) is run, a cassette
+  goes in the recorder and a saved state (`.t8s`) is loaded.
+  `cmdline.txt`, `config.txt`, `bmtrs80.cfg`, `bmtrs80.t8c` and
+  `wpa_supplicant.conf` can be **edited** in the browser; changes take
+  effect after a reboot, and the previous version is kept as `.bak`.
 
 Uploads can't overwrite `cmdline.txt`, `config.txt` or `wpa_supplicant.conf`
 (edit them instead), or anything in `firmware`. Everything else, including
-the kernels, can be replaced, so a new build of BMTI994A can be uploaded and
+the kernels, can be replaced, so a new build of BMTRS80 can be uploaded and
 started with **Reboot**. A mistake in `cmdline.txt` or `config.txt` can stop
 the Pi starting, and then needs the card in a computer (the `.bak` copy
 makes that easy).
@@ -283,38 +311,30 @@ example `timezone=600` for UTC+10.
 ## Options
 
 `cmdline.txt` is a single line of `name=value` options separated by spaces.
-BMTI994A's menu saves the options it changes to `bmti994a.cfg`, one
+BMTRS80's menu saves the options it changes to `bmtrs80.cfg`, one
 `name=value` per line, and those win over `cmdline.txt`. Either file can be
-edited from the web UI.
+edited from the web UI. SDLTRS's own options are in `bmtrs80.t8c` (see
+SDLTRS's documentation for them).
 
 | Option              | Values                       | Default  | What it does |
 |---------------------|------------------------------|----------|--------------|
 | `aspect`            | number                       | `1.0`    | Multiplies the width of the picture |
-| `disk_activity`     | `0`, `1`                     | `1`      | While the TI uses its disks, a light and DSK at the bottom left (Video, Show Disk Activity) |
+| `disk_activity`     | `0`, `1`                     | SDLTRS's | SDLTRS's disk drive lights (Video, Show Disk Lights) |
 | `scale`             | 0.1 to 1.0                   | `1.0`    | Height of the picture as a fraction of the screen (Video, Screen Size; less for a TV that cuts off the edges) |
 | `smooth`            | `0`, `1`                     | `0`      | Bilinear filtering instead of sharp pixels |
 | `crt_shader`        | `0`, `1`                     | `0`      | CRT look (scanlines) from BMC64 |
 | `crt_curvature`     | `0`, `1`                     | `0`      | With `crt_shader`, a curved screen |
 | `crt_gpu`           | `0`, `1`                     | `1`      | Pi 4 and 5: the 3D GPU draws the smooth and CRT pictures; `0` has the ARM draw them (see [PI4.md](PI4.md)) |
-| `vsync`             | `auto`, `on`, `off`          | `auto`   | Lock frames to the display (see Display and timing) |
 | `resolution`        | `auto`, `1920x1080`, `1280x720` | `auto` | Pi 5 only, with `video_driver=kms`: the display's resolution; `auto` keeps the one the firmware chose (the Pi 5's firmware ignores `hdmi_mode`) |
-| `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at the TI's exact frame rate; `hvs` leaves the mode set in `config.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
-| `sound`             | `0`, `1`                     | `1`      | Sound on or off |
-| `palette`           | `0` to `3`                   | `1`      | The colours (Video, Colours): TI-99/Sim's, a TMS9918A's measured, pure colours, black and white |
-| `sprite_limit`      | `0`, `1`                     | `1`      | At most four sprites on a line, as the TMS9918A (Video); `0` stops games flickering |
+| `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at 60 Hz; `hvs` leaves the mode set in `config.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
+| `palette`           | `0` to `3`                   | `0`      | The monitor (Video, Monitor): as SDLTRS draws it, green, amber, paper white |
 | `volume`            | 0 to 100                     | `100`    | Sound volume |
 | `audio_out`         | `auto`, `hdmi`, `headphones` | `auto`   | Where the sound goes (`auto`: HDMI, or the headphone jack if the display takes no sound) |
 | `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up (at least 40 on the Pi 5 and 32 on the Pi 4: a shorter one is raised to that, as their HDMI sound takes whole blocks) |
 | `task_time_us`      | microseconds                 | `1000` (Pi 4 and 5), `0` (older) | The least time the network, Wi-Fi and the web UI get each frame; `0` is one turn a frame |
 | `gpio_joysticks`    | `0`, `1`                     | `0`      | Joysticks on the GPIO header |
-| `joy1`, `joy2`      | `pad1`, `pad2`, `gpio1`, `gpio2`, `keys`, `none` | `pad1`, `pad2` | What the TI's joysticks are (Joysticks) |
-| `console`           | path                         | `TI-994A.ctg` | The console ROM cartridge (Machine, Console ROM) |
-| `pal`               | `0`, `1`                     | `0`      | A European TI: 50 Hz (Machine, TV Standard) |
-| `speech`            | `0`, `1`                     | `1`      | The Speech Synthesizer, if its ROM is there |
-| `disk_controller`   | `0`, `1`                     | `1`      | The Disk Controller, if its ROM is there |
-| `alpha_lock`        | `0`, `1`                     | `1`      | Alpha Lock down when the TI starts (Caps Lock changes it) |
-| `cartridge`         | path                         | none     | The cartridge in the slot (Cartridge) |
-| `dsk1` to `dsk3`    | path                         | none     | The disk images in the drives (Disks) |
+| `auto_dos`          | `0`, `1`                     | `1`      | The model's DOS goes in drive :0 when it is empty (Disks, Put the Model's DOS in Drive :0) |
+| `joystick`          | `pad1`, `pad2`, `gpio1`, `gpio2`, `none` | `pad1` | What moves the TRS-80's joystick (Joystick) |
 | `enable_logging`    | `off`, `uart`, `file`        | `off`    | Where the log goes (see Logging) |
 | `network`           | `off`, `ethernet`, `wifi`    | `off`    | Networking (see Networking and the web UI) |
 | `webui`             | `0`, `1`                     | `1`      | Web UI when networking is on |
@@ -324,33 +344,33 @@ edited from the web UI.
 
 ## Logging
 
-BMTI994A logs what it is doing, which helps when something doesn't work:
+BMTRS80 logs what it is doing, which helps when something doesn't work:
 the version, the display and sound set up, the ROMs found and the files
-made from them, the cartridge and disks, devices coming and going, network
-status, and TI-99/Sim's own messages. Choose
-where it goes with `enable_logging` in `cmdline.txt`:
+made from them, the model, devices coming and going, network status, and
+SDLTRS's own messages. Choose where it goes with `enable_logging` in
+`cmdline.txt`:
 
 - **Off** (the default, also when `enable_logging` isn't set): no log.
 - **UART**: the serial port, GPIO14 TX and GPIO15 RX at 115200 baud
   (all boards, the Pi 5 too). Needs a USB serial adapter.
-- **File**: the serial port, and `bmti994a.log` in the root of the SD
+- **File**: the serial port, and `bmtrs80.log` in the root of the SD
   card. The file starts with what was logged since boot, is written to the
   card every few seconds (and is complete after a crash, a hang or
   switching off), and starts again at boot once it is over 1 MB. Download
   it from the web UI's file manager to send with a bug report. Writing it
-  costs a little time on each frame, so switch it off once you have what
-  you need.
+  costs a little time, so switch it off once you have what you need.
 
 ## Troubleshooting
 
-**"There is no TI-99/4A console ROM"**: copy the console's ROM files to
-the `roms` folder (see [ROMS.txt](ROMS.txt)) and reboot. The log (see
-Logging) says what BMTI994A found there.
+**SDLTRS's stand-in ROM says the ROM is missing**: copy that model's ROM
+to the `roms` folder (see [ROMS.txt](ROMS.txt)) and reboot. The log (see
+Logging) says what BMTRS80 made from the chips there.
 
-**No speech**: the Speech Synthesizer needs its ROM in `roms` (MAME's
-`cd2325a.u2a` and `cd2326a.u2b`, or `spchrom.bin`), and a program that
-speaks: TI BASIC can't, Extended BASIC and the speech cartridges (Speech
-Editor, Parsec, Alpiner...) can.
+**A Model 4P says "Boot sector not found on disk"**: put LS-DOS (or
+another Model 4 disk) in drive :0 and switch it off and on.
+
+**LS-DOS asks for the date again and again**: LS-DOS 6.3.1's dates end in
+2011. Type an earlier one.
 
 **No picture**: uncomment `hdmi_safe=1` in `config.txt`. If that works, your
 display doesn't accept 720p at 60 Hz; try another `hdmi_mode`.
@@ -361,12 +381,6 @@ display doesn't accept 720p at 60 Hz; try another `hdmi_mode`.
 **Sound breaks up, or the menu's speed line is under 100%**: the Pi can't
 keep up. Try a faster Pi, and for the sound alone, raise `audio_buffer_ms`
 in `cmdline.txt`, e.g. to 100.
-
-**A program seems stuck loading**: watch the bottom left of the screen.
-While the TI uses its disks, a red light and DSK show there.
-
-**TI BASIC doesn't know a command typed in lower case**: TI BASIC wants
-its commands in capitals. Press Caps Lock (the TI's Alpha Lock).
 
 **The keys type the wrong characters**: the keyboard map is for a US
 layout PC keyboard (see Keyboard).
@@ -384,7 +398,3 @@ longer `usbpowerdelay` (add `usbpowerdelay=1000` to `cmdline.txt`).
 mode, where it acts as a Switch Pro controller. With the pad connected,
 hold Home (the heart) and D-pad Down for 5 seconds until the LEDs flash; it
 goes back to its own mode and keeps it.
-
-**The joystick doesn't move**: check *Joysticks* in the menu: most one
-player games read joystick 1. (On a real TI, Alpha Lock down stops the
-joystick moving up; TI-99/Sim doesn't copy that, so it can stay down.)

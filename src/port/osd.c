@@ -1,12 +1,12 @@
 /*
- * osd.c - BMTI994A's on-screen display: menus, file browser, text entry.
+ * osd.c - BMTRS80's on-screen display: menus, file browser, text entry.
  *
- * From BMCoco, BMApple2 and BMAtariST. Text is drawn in the style of the
- * TI-99/4A's (font_ti.h), each 8x8 character doubled to 16x20 pixels in a
- * 640x460 area: 40 columns by 23 rows, like the TI's text mode, black on
- * TI BASIC's cyan.
+ * From BMCoco, BMApple2, BMAtariST and BMTI994A. Text is drawn in the
+ * Model 4's characters (font_trs.h, from SDLTRS), each 8x10 character
+ * doubled to 16x20 pixels in a 640x460 area: 40 columns by 23 rows, the
+ * TRS-80's 40 column width, green on black like its monitors.
  *
- * This file is part of BMTI994A, a bare metal TI-99/4A emulator for
+ * This file is part of BMTRS80, a bare metal TRS-80 emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -19,7 +19,7 @@
 #include <sys/stat.h>
 
 #include "../host.h"
-#include "bmti994a.h"
+#include "bmtrs80.h"
 #include "osd.h"
 
 #define OSD_W 640
@@ -27,14 +27,14 @@
 #define CELL_W 16
 #define CELL_H 20
 
-#include "font_ti.h"
+#include "font_trs.h"
 
-/* RGB565 colours: black on TI BASIC's cyan, the TI's dark blue for the
-   selection and the title. */
-#define C_BG      0x475e  /* cyan: the background */
-#define C_TEXT    0x0000  /* black: text */
-#define C_DIM     0x29f1  /* dark blue: labels and hints */
-#define C_BAR     0x29f1  /* the selection's bar (its text is C_BG) */
+/* RGB565 colours: a green screen's phosphor on black, the selection in
+   reverse video as the TRS-80 shows it. */
+#define C_BG      0x0000  /* black: the background */
+#define C_TEXT    0x37ec  /* green: text */
+#define C_DIM     0x1c66  /* dark green: labels and hints */
+#define C_BAR     0x37ec  /* the selection's bar (its text is C_BG) */
 #define C_RED     0xf800
 #define C_DKRED   0x7800  /* the disk light, off */
 
@@ -50,11 +50,11 @@ static void flush_input(void);
 
 static uint16_t *osd_fb(int *pitch)
 {
-	return bmti994a_framebuffer(pitch);
+	return bmtrs80_framebuffer(pitch);
 }
 
-/* A glyph, each pixel drawn 2x2, in columns 1-5 of its 8 and with 2
-   blank lines above and 4 below. */
+/* A glyph, each pixel drawn 2x2: 10 of its lines (the Model 4's
+   characters are 8x10). */
 static void draw_char_at(uint16_t *fb, int pitch, int x, int y, unsigned char c,
                          uint16_t fg, uint16_t bg)
 {
@@ -62,13 +62,12 @@ static void draw_char_at(uint16_t *fb, int pitch, int x, int y, unsigned char c,
 	int row, col;
 	if (c >= 0x7f || c < 0x20)
 		c = '?';
-	glyph = font_ti[c - 0x20];
+	glyph = font_trs[c - 0x20];
 	for (row = 0; row < CELL_H; row++) {
 		uint16_t *p = fb + (y + row) * pitch + x;
-		int font_row = (row - 2) / 2;
-		unsigned bits = row >= 2 && font_row < 7 ? glyph[font_row] : 0;
+		unsigned bits = glyph[row / 2];
 		for (col = 0; col < 8; col++) {
-			uint16_t colour = col >= 1 && col <= 5 && (bits & (0x10 >> (col - 1))) ? fg : bg;
+			uint16_t colour = (bits & (0x80 >> col)) ? fg : bg;
 			p[0] = colour;
 			p[1] = colour;
 			p += 2;
@@ -144,7 +143,7 @@ void osd_open(void)
 	closing = FALSE;
 	flush_input();
 	clear_screen();
-	bmti994a_osd_view(TRUE);
+	bmtrs80_osd_view(TRUE);
 }
 
 void osd_close(void)
@@ -155,7 +154,7 @@ void osd_close(void)
 	closing = FALSE;
 	flush_input();
 	clear_screen();
-	bmti994a_osd_view(FALSE);
+	bmtrs80_osd_view(FALSE);
 }
 
 int osd_is_open(void)
@@ -317,7 +316,7 @@ static int poll_input(int pads)
 	int usage, pressed, key;
 	double now = host_time();
 
-	if (bmti994a_pending_requests()) {
+	if (bmtrs80_pending_requests()) {
 		closing = TRUE;
 		return OSD_KEY_MENU;
 	}
@@ -329,7 +328,7 @@ static int poll_input(int pads)
 		}
 		if (usage == USAGE_POWER) {
 			/* Shut Down, as during play (platform.c). */
-			bmti994a_request_power(1);
+			bmtrs80_request_power(1);
 			closing = TRUE;
 			return OSD_KEY_MENU;
 		}
@@ -376,7 +375,7 @@ int osd_poll_key(int pads)
 	key = poll_input(pads);
 	if (key == OSD_KEY_NONE) {
 		/* Waits for the next display refresh. */
-		bmti994a_idle();
+		bmtrs80_idle();
 		host_video_present(TRUE);
 		if (!pads)
 			flush_pads();
@@ -618,7 +617,7 @@ void osd_message(const char *text, int wait)
 	int was_open = is_open;
 	if (!was_open)
 		osd_open();
-	draw_frame("BMTI994A", wait ? "Press any key" : NULL);
+	draw_frame("BMTRS80", wait ? "Press any key" : NULL);
 	draw_wrapped(5, OSD_ROWS - 7, text, C_TEXT);
 	if (wait) {
 		osd_read_key();

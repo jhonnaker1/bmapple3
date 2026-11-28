@@ -2,7 +2,6 @@
 	path = third_party/circle-stdlib
 	url = https://github.com/smuehlst/circle-stdlib
 	ignore = dirty
-[submodule "third_party/ti99sim"]
-	path = third_party/ti99sim
-	url = https://github.com/apullin/ti99sim.git
-	ignore = dirty
+[submodule "third_party/sdltrs"]
+	path = third_party/sdltrs
+	url = https://codeberg.org/JenGun/SDLTRS.git

@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // Addresses and register fields of the BCM2712's display hardware used by
 // the Pi 5's direct display driver: the HVS (sixth generation, in its C
@@ -27,8 +27,8 @@
 // Linux vc4 display driver (registers, fields and values).
 //
 
-#ifndef BMTI994A_KMS_PI5_REGS_H_
-#define BMTI994A_KMS_PI5_REGS_H_
+#ifndef BMTRS80_KMS_PI5_REGS_H_
+#define BMTRS80_KMS_PI5_REGS_H_
 
 #include <stdint.h>
 

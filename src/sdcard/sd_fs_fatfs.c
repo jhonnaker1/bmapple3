@@ -19,7 +19,7 @@
 //
 // From BMC64's src/sdcard/sd_fs_fatfs.c, unchanged.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A. Paths may name a volume (a USB
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80. Paths may name a volume (a USB
 // stick), and sd_path_space_kb(), from BMA800XL.
 //
 // sd_fs.h on FatFs. FatFs is built with FF_FS_REENTRANT, so these calls

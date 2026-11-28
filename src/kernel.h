@@ -18,16 +18,16 @@
 // USB handlers, Run and the Circle device members) come from it and
 // viceapp.h; the rest is BMA800XL's.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
-// The Circle kernel for BMTI994A: brings up the hardware, then runs the
-// TI-99/Sim emulator on core 1 while core 0 services USB. The Pi Zero has
+// The Circle kernel for BMTRS80: brings up the hardware, then runs the
+// SDLTRS emulator on core 1 while core 0 services USB. The Pi Zero has
 // one core: the emulator runs on it, and USB is serviced by a task between
 // frames (as in BMC64's Pi Zero build).
 //
 
-#ifndef BMTI994A_KERNEL_H_
-#define BMTI994A_KERNEL_H_
+#ifndef BMTRS80_KERNEL_H_
+#define BMTRS80_KERNEL_H_
 
 #include <SDCard/emmc.h>
 #include <circle/actled.h>

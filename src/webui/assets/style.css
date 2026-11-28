@@ -20,11 +20,11 @@
  * Modified for BMA800XL from BMC64's src/webui/assets/style.css: the Atari
  * 400/800's colours in place of BMC64's.
  *
- * Modified for BMApple2, BMAtariST and BMTI994A.
+ * Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
  *
-/* A TI-99/4A theme: the console's black, TI BASIC's
-   cyan for what is chosen, the Texas Instruments red, and the colour bars
-   of the TI's title screen as a colour bar. The colour names are the ones
+/* A TRS-80 theme: the Model 4's black, a green screen's phosphor for
+   what is chosen, Radio Shack's red, the Model I's silver and an amber
+   monitor's orange, as a colour bar. The colour names are the ones
    the page has always used (the JS and HTML refer to them); they no longer
    describe the colours. */
 :root {
@@ -42,34 +42,35 @@
   --key: #1d2124;
   --key-hi: #282d31;
   --key-edge: #050606;
-  /* TMS9918A colours (the title screen's bars) and the TI logo's red */
-  --ti-cyan: #42ebf5;
-  --ti-blue: #5455ed;
-  --ti-red: #d4524d;
-  --ti-green: #21c842;
-  --ti-yellow: #d4c154;
-  --ti-magenta: #c95bba;
-  --ti-white: #eeeeee;
-  --gold: var(--ti-cyan);
-  --gold-hi: #9df6fb;
-  --gold-lo: #1fb3bd;
-  --orange: var(--ti-red);
+  /* A green screen's phosphor, Radio Shack's red, the Model I's silver,
+     an amber screen */
+  --trs-cyan: #33ff66;
+  --trs-blue: #8fa3b8;
+  --trs-red: #e03a3e;
+  --trs-green: #33ff66;
+  --trs-yellow: #ffb000;
+  --trs-magenta: #c0c4c8;
+  --trs-white: #eeeeee;
+  --gold: var(--trs-cyan);
+  --gold-hi: #9dffb6;
+  --gold-lo: #1fbf4a;
+  --orange: var(--trs-red);
   --rust: #b03a35;
-  --blue: var(--ti-cyan);
-  --cyan: var(--ti-blue);
-  --purple: var(--ti-magenta);
-  --pink: var(--ti-blue);
-  --green: var(--ti-green);
-  --amber: var(--ti-yellow);
-  --red: var(--ti-red);
-  --stripe-1: var(--ti-red);
-  --stripe-2: var(--ti-yellow);
-  --stripe-3: var(--ti-green);
-  --stripe-4: var(--ti-blue);
+  --blue: var(--trs-cyan);
+  --cyan: var(--trs-blue);
+  --purple: var(--trs-magenta);
+  --pink: var(--trs-blue);
+  --green: var(--trs-green);
+  --amber: var(--trs-yellow);
+  --red: var(--trs-red);
+  --stripe-1: var(--trs-red);
+  --stripe-2: var(--trs-yellow);
+  --stripe-3: var(--trs-green);
+  --stripe-4: var(--trs-blue);
   /* The colour bar: some of the title screen's */
   --colour-bar: linear-gradient(90deg,
-    var(--ti-red) 0 16.6%, var(--ti-green) 16.6% 33.3%, var(--ti-yellow) 33.3% 50%,
-    var(--ti-magenta) 50% 66.6%, var(--ti-blue) 66.6% 83.3%, var(--ti-cyan) 83.3% 100%);
+    var(--trs-red) 0 16.6%, var(--trs-green) 16.6% 33.3%, var(--trs-yellow) 33.3% 50%,
+    var(--trs-magenta) 50% 66.6%, var(--trs-blue) 66.6% 83.3%, var(--trs-cyan) 83.3% 100%);
   --grad: linear-gradient(180deg, var(--gold-hi), var(--gold-lo));
   --display: "Helvetica Neue", "Arial Black", "Arial Bold", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -601,7 +602,7 @@ body.modal-open { overflow: hidden; }
 
 /* ---------- name ---------- */
 
-/* BMTI994A's name as GEM shows a title: black letters on white, with the
+/* BMTRS80's name as GEM shows a title: black letters on white, with the
    colour bar under it. */
 .sidebar-name, .welcome-text {
   font-family: var(--mono);

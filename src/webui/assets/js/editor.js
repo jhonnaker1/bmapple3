@@ -20,10 +20,10 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/js/editor.js: the
 // Atari emulator's settings files, without the C64 BASIC editor.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // Overlay text editor for the device's config files (cmdline.txt,
-// config.txt, bmti994a.cfg, wpa_supplicant.conf), which the device decides:
+// config.txt, bmtrs80.cfg, wpa_supplicant.conf), which the device decides:
 // the file list marks them "edit".
 //
 
@@ -33,7 +33,7 @@ import { rebootNow } from "./dashboard.js";
 
 // Files the emulator's own menus also write; a menu save overwrites edits
 // made here until the next reboot.
-const MENU_WRITTEN = /^bmti994a\.cfg$/i;
+const MENU_WRITTEN = /^bmtrs80\.cfg$/i;
 
 // The open editor, or null. Holds everything about the file being edited.
 let session = null;
@@ -63,7 +63,7 @@ function refreshButtons() {
 
 function hintFor(name) {
   let text = "Changes take effect after a reboot. A mistake in a system " +
-    "file can stop BMTI994A starting; the previous version is kept as " +
+    "file can stop BMTRS80 starting; the previous version is kept as " +
     name + ".bak.";
   if (MENU_WRITTEN.test(name)) {
     text += " Saving from the emulator's menus before you reboot " +
@@ -127,7 +127,7 @@ async function save(andReboot) {
   const s = session;
   if (!canSave()) return;
   if (andReboot && !confirm(
-      "Save " + s.name + " and reboot BMTI994A now?\n\n" +
+      "Save " + s.name + " and reboot BMTRS80 now?\n\n" +
       "Any unsaved emulator state will be lost.")) return;
 
   s.busy = true;

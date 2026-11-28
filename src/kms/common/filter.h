@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // The HVS's scaling filter kernels, worked out from their definitions:
 //  - Smooth: the Mitchell-Netravali cubic with B = C = 1/3 (D. P. Mitchell
@@ -31,8 +31,8 @@
 // are made to add up to 256. The HVS takes them as 11 words.
 //
 
-#ifndef BMTI994A_KMS_COMMON_FILTER_H_
-#define BMTI994A_KMS_COMMON_FILTER_H_
+#ifndef BMTRS80_KMS_COMMON_FILTER_H_
+#define BMTRS80_KMS_COMMON_FILTER_H_
 
 #include <stdint.h>
 

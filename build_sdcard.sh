@@ -21,7 +21,7 @@
 # Modified for BMA800XL from BMC64's build_sdcard.sh: rewritten for
 # BMA800XL's boards, the PC tests and BMA800XL's SD card files.
 #
-# Modified for BMApple2, BMAtariST and BMTI994A.
+# Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 #
 # Builds everything and stages the files for the SD card's boot partition in
 # build/sdcard. Copy the contents of that folder to the root of a FAT32
@@ -134,7 +134,7 @@ then
     fi
 fi
 
-# The PC tests (tools/hostsim, with its stand-in console ROM).
+# The PC tests (tools/hostsim, on SDLTRS's free Model 4P boot ROM).
 if [ "$SKIP_TESTS" -eq 0 ]
 then
     echo "=============================================================="
@@ -179,11 +179,21 @@ folder_readme() {
     mkdir -p "$STAGING_DIR/$1"
     printf '%s\r\n' "$2" > "$STAGING_DIR/$1/README.txt"
 }
-folder_readme cartridges "Cartridges: TI-99/Sim .ctg files, or ROM files (name-C.bin, with name-G.bin and name-D.bin if the cartridge has them). Insert them from the menu (F12, Cartridge) or start one from the web UI."
-folder_readme disks    "Disk images for DSK1 to DSK3: .dsk (V9T9 or PC99), .hfe (menu, F12, Disks, or start one from the web UI). They need the Disk Controller's ROM in roms."
-folder_readme snapshots "Saved states (menu, F12, Save State and Load State)"
-# The ROMs: Texas Instruments' are copyrighted, so the user copies them
-# here (docs/ROMS.txt says which).
+folder_readme disks     "Floppy disk images for drives :0 to :3: JV1, JV3 or DMK (.dsk, .dmk). Insert them from the menu (F12, Disks) or start one from the web UI. LS-DOS 6.3.1 for the Model 4 is on Tim Mann's site (roms/README.txt)."
+folder_readme programs  "TRS-80 programs (.cmd), loaded into memory and run from the menu (F12, Programs and Cassettes) or the web UI."
+folder_readme cassettes "Cassette images (.cas, .cpt, .wav), for CLOAD (menu, F12, Programs and Cassettes)."
+folder_readme harddisks "Hard disk images (.hdv), from SDLTRS's menu (F7)."
+folder_readme states    "Saved states (menu, F12, Save State and Load State)."
+folder_readme printer   "What the TRS-80 prints, if the printer is on in SDLTRS's menu (F7)."
+# LDOS 5.3.1 for the Model I and III (free to redistribute), which
+# BMTRS80 puts in drive :0 for those models.
+if ! "$SRC_DIR/tools/get_ldos.sh" "$STAGING_DIR"
+then
+    echo "LDOS 5.3.1 could not be fetched (it is cached once it has been)." >&2
+    exit 1
+fi
+# The ROMs: Tandy's are copyrighted, so the user copies them here
+# (docs/ROMS.txt says which).
 mkdir -p "$STAGING_DIR/roms"
 cp "$SRC_DIR/docs/ROMS.txt" "$STAGING_DIR/roms/README.txt"
 
@@ -197,9 +207,9 @@ do
     then
         if [ "$board" = "pi4" ] || [ "$board" = "pi5" ]
         then
-            export BMTI994A_AARCH=64
+            export BMTRS80_AARCH=64
         else
-            export BMTI994A_AARCH=32
+            export BMTRS80_AARCH=32
         fi
         source "$SRC_DIR/get_gnu_toolchain.sh"
         make -j"$(nproc)"
@@ -218,11 +228,11 @@ do
     # BMApple2 0.4.2 and earlier did, on every Pi. From BMApple2.
     if [ "$board" = "pi4" ] || [ "$board" = "pi5" ]
     then
-        export BMTI994A_AARCH=64
+        export BMTRS80_AARCH=64
         nm_tool=aarch64-none-elf-nm
         start=0x80000
     else
-        export BMTI994A_AARCH=32
+        export BMTRS80_AARCH=32
         nm_tool=arm-none-eabi-nm
         start=0x8000
     fi

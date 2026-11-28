@@ -16,12 +16,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
-# Modified for BMApple2, BMAtariST and BMTI994A.
+# Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 #
-# Prints the BMTI994A version: the semantic version from the VERSION file
+# Prints the BMTRS80 version: the semantic version from the VERSION file
 # and the git commit, for example "1.0.0 (288b2f4)".
 #   --semver  only the semantic version
-#   --git     only the git commit, with "-dirty" if BMTI994A's own files
+#   --git     only the git commit, with "-dirty" if BMTRS80's own files
 #             have uncommitted changes. Changes inside the submodules
 #             (make_all.sh patches Circle) don't count.
 #

@@ -17,12 +17,12 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // The Pi 5's direct display driver's mode setting: re-times the HDMI port
 // in use to another mode of the same size, through its pixel valve (0 or
 // 1), the HDMI encoder and its PHY, with the HVS channel restarted to
-// match. Only modes BMTI994A knows (src/kms/common/modes.h) are switched
+// match. Only modes BMTRS80 knows (src/kms/common/modes.h) are switched
 // between, starting from a mode it recognises; if a step doesn't complete,
 // the old mode is put back.
 //
@@ -30,8 +30,8 @@
 // driver.
 //
 
-#ifndef BMTI994A_KMS_PI5_MODESET_H_
-#define BMTI994A_KMS_PI5_MODESET_H_
+#ifndef BMTRS80_KMS_PI5_MODESET_H_
+#define BMTRS80_KMS_PI5_MODESET_H_
 
 #include "hvs.h"
 #include "../common/modes.h"
@@ -48,7 +48,7 @@ public:
   // before anything else.
   void SetPort(unsigned port);
 
-  // The mode the port is running, if it is one BMTI994A knows (with its
+  // The mode the port is running, if it is one BMTRS80 knows (with its
   // nominal pixel clock, or the last one set here).
   bool Current(Timing *timing);
 

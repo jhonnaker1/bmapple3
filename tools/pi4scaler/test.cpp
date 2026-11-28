@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // Tests the shared Pi 4/5 ARM smooth scaling and CRT shader (src/av/scaler.*)
 // on the PC:
@@ -28,7 +28,7 @@
 //  - how long a frame takes on one core of this PC;
 //  - the pictures are written to tools/pi4scaler/out/ as PPM files.
 //
-// BMTI994A's source is RGB565 (BMA800XL's is 8-bit indexed): the test card is
+// BMTRS80's source is RGB565 (BMA800XL's is 8-bit indexed): the test card is
 // drawn with BMA800XL's palette and converted, so the checks are the same.
 //
 //   tools/pi4scaler/run_tests.sh
@@ -43,9 +43,10 @@
 #include <string.h>
 #include <vector>
 
-// BMTI994A's frame buffer (src/port/platform.c): the TI's picture, all shown.
-static const int SrcW = 704, SrcH = 462;
-static const int ViewX = 0, ViewY = 0, ViewW = 704, ViewH = 462;
+// BMTRS80's frame buffer (src/port/platform.c): the Model 4's 80x24
+// screen with its border, lines doubled (screen.c), all shown.
+static const int SrcW = 644, SrcH = 492;
+static const int ViewX = 0, ViewY = 0, ViewW = 644, ViewH = 492;
 
 static int g_failed = 0;
 

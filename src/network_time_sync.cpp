@@ -19,7 +19,7 @@
 //
 // From BMC64's src/network_time_sync.cpp, unchanged.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 
 #include "network_time_sync.h"

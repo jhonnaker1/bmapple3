@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BMTI994A Live</title>
+<title>BMTRS80 Live</title>
 <style>
   :root {
     --bg: #101010;
@@ -84,7 +84,7 @@
 </style>
 </head>
 <body>
-<h1>BMTI994A <span>live in the host simulator</span></h1>
+<h1>BMTRS80 <span>live in the host simulator</span></h1>
 <div id="screen-wrap" tabindex="0">
   <canvas id="screen" width="640" height="240"></canvas>
   <div id="click">Click here to start (keyboard and sound)</div>
@@ -98,12 +98,12 @@
   <button id="sound">Sound: off</button>
 </div>
 <div id="status">Connecting...</div>
-<div id="help">Type straight into the screen once it has focus: Alt is the TI's Fctn, Caps Lock its Alpha Lock, the arrows move the cursor, F1 to F9 are Fctn 1 to 9 (Fctn 4 is CLEAR) and F10 is QUIT. F12 opens the menu: the cartridge, disks, saved states, the console and the joysticks. A gamepad works as joystick 1 (A fire, X Space, Y Enter, Home menu).</div>
+<div id="help">Type straight into the screen once it has focus: Esc is Break, Home Clear, the arrows are the TRS-80's. F12 opens BMTRS80's menu (disks, programs, saved states, the model), F7 SDLTRS's. A gamepad is the joystick (A fire, X Space, Y Enter, Home menu).</div>
 
 <script>
 "use strict";
 
-// KeyboardEvent.code to USB HID usage, which BMTI994A takes.
+// KeyboardEvent.code to USB HID usage, which BMTRS80 takes.
 const USAGE = {
   Enter: 0x28, Escape: 0x29, Backspace: 0x2a, Tab: 0x2b, Space: 0x2c,
   Minus: 0x2d, Equal: 0x2e, BracketLeft: 0x2f, BracketRight: 0x30,
@@ -167,7 +167,7 @@ document.querySelectorAll("button[data-key]").forEach((b) => {
 });
 
 // ---- Mouse ----
-// The TI has no mouse: the right button's menu is all that's stopped.
+// The page sends no mouse: the right button's menu is all that's stopped.
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // ---- Sound ----

@@ -1,47 +1,40 @@
-# Updating TI-99/Sim and Circle
+# Updating SDLTRS and Circle
 
-## TI-99/Sim
+## SDLTRS
 
-TI-99/Sim is a git submodule in `third_party/ti99sim`. Its author, Marc
-Rousseau, publishes it as source archives on
-https://www.mrousseau.org/programs/ti99sim/ (0.16.0, May 2020, is the
-latest); the submodule is https://github.com/apullin/ti99sim, which has
-0.16.0 as released (checked against the archive) with a CMake build added.
-It is used unmodified; everything specific to BMTI994A is in `src/port/`:
+SDLTRS is a git submodule in `third_party/sdltrs`:
+https://codeberg.org/JenGun/SDLTRS (Jens Guenther's, with releases on
+SourceForge as sdltrs). It is used unmodified; everything specific to
+BMTRS80 is in `src/port/`:
 
-| File | What it has to do with TI-99/Sim |
+| File | What it has to do with SDLTRS |
 |---|---|
-| `src/port/ti99sim.mk` | The list of TI-99/Sim source files to compile (its `src/core/Makefile`), and its compiler options (its `rules.mak`) |
-| `src/port/ti_support.cpp` | Replaces `src/core/support.cpp`: the same functions, for the SD card's folders, with a SHA-1 of its own |
-| `src/port/ti_stateobject.cpp` | Builds `src/core/stateobject.cpp`, with its `store()`/`load()` made for the number types the 32-bit Pi and macOS have |
-| `src/port/compat/` | `endian.h` (newlib and macOS have none) and a header included before each TI-99/Sim file |
-| `src/port/machine.cpp` | Subclasses `cTI994A` (the frame loop: the CPU stops at the TMS9918A's retrace) and `cTMS9919` (the sound, as `src/sdl/tms9919-sdl.cpp` makes it); builds the TI as `src/sdl/main.cpp` does |
-| `src/port/vdp_render.cpp` | Draws the TMS9918A's picture (`src/sdl/tms9918a-sdl.cpp` draws it for SDL) |
-| `src/port/keymap.cpp` | The keyboard, with the TMS9901's virtual keys, as `src/sdl/ti994a-sdl.cpp` |
-| `src/port/roms_make.cpp` | Makes `.ctg` files with `cCartridge`, reading `.dat` recipes as `src/util/convert.cpp` does |
-| `src/port/screen.c` | TI-99/Sim's colour tables (`src/sdl/main.cpp`) |
+| `src/port/sdltrs.mk` | The list of SDLTRS source files to compile (its `src/Makefile`, without `main.c`, the debugger and the X11 clipboard), and its compiler options (`-DNOX -DAUDIO`) |
+| `src/port/compat/SDL.h` | The SDL 1.2 functions, types and constants SDLTRS uses, with SDL 1.2's values |
+| `src/port/sdl_shim.c` | Those functions on the Pi. SDLTRS's SDL 1.2 code (its `#ifndef SDL2` parts) is what runs |
+| `src/port/compat/sys/termios.h` | What `trs_uart.c` needs from termios, which circle-newlib lacks |
+| `src/port/platform.c` | Starts SDLTRS as its `main.c` does; calls `trs_reset()`, `trs_disk_insert()`, `trs_state_save()` and the rest |
+| `src/port/input.c` | Calls `trs_joy_hat()`, `trs_joy_button_down()` and `trs_joy_button_up()` |
+| `tools/make_font.py` | Reads `src/trs_chars.c` for the menu's font |
 
-To move to a newer TI-99/Sim:
+To move to a newer SDLTRS:
 
-1. Point the submodule at the new version: a commit of the GitHub copy, or,
-   for a release only on the web site, a copy of its archive (check the
-   archive against the copy first).
-2. Compare `src/core/Makefile` with `TI99SIM_CORE_SRCS` in
-   `src/port/ti99sim.mk`, and `src/core/support.cpp` and
-   `include/support.hpp` with `src/port/ti_support.cpp`. Compare the SDL
-   front end (`src/sdl/`) with `src/port/machine.cpp` and `keymap.cpp`:
-   new virtual functions in `cTI994A`, `cTMS9919`, `iTMS9901`, how the
-   devices are loaded.
+1. Point the submodule at the new commit.
+2. Compare `src/Makefile`'s `SRCS` with `SDLTRS_SRCS` in
+   `src/port/sdltrs.mk`, and build: a function SDLTRS starts to use from
+   SDL shows as a missing symbol, to add to `compat/SDL.h` and
+   `sdl_shim.c`. Check `main.c` against `bmtrs80_main()`, and
+   `trs_options.c`'s option names against `write_first_config()`.
 3. Build and test on the PC first: `tools/hostsim/run_tests.sh` (with
-   `BMTI994A_ROMS` set to a folder with the TI's ROMs), and try some
-   cartridges in the live simulator (`tools/hostsim/live.sh`). Then build
+   `BMTRS80_ROMS` set to a folder with MAME's TRS-80 sets), and try some
+   programs in the live simulator (`tools/hostsim/live.sh`). Then build
    the kernels (`./build_sdcard.sh`) and try them on a Pi.
-4. Update the version in `docs/THIRD_PARTY.md` and
-   `sdcard/licenses/ti99sim.txt`, and commit:
+4. Update the commit in `docs/THIRD_PARTY.md`, and `sdcard/licenses/sdltrs.txt`
+   if its licences changed, and commit:
 
    ```
-   git add third_party/ti99sim src/port docs/THIRD_PARTY.md sdcard/licenses/ti99sim.txt
-   git commit -m "Update TI-99/Sim to <version>"
+   git add third_party/sdltrs src/port docs/THIRD_PARTY.md sdcard/licenses/sdltrs.txt
+   git commit -m "Update SDLTRS to <commit>"
    ```
 
 ## circle-stdlib (Circle and newlib)

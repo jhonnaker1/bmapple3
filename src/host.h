@@ -17,17 +17,17 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
- * Modified for BMApple2, BMAtariST and BMTI994A.
+ * Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
  *
  * host.h - services the Circle kernel provides to the emulator.
  *
- * The emulator (TI-99/Sim and the port in src/port/) runs on core 1.
+ * The emulator (SDLTRS and the port in src/port/) runs on core 1.
  * Everything it needs from the hardware goes through these functions, which
  * are implemented in src/kernel.cpp.
  */
 
-#ifndef BMTI994A_HOST_H_
-#define BMTI994A_HOST_H_
+#ifndef BMTRS80_HOST_H_
+#define BMTRS80_HOST_H_
 
 #include <stdint.h>
 
@@ -41,7 +41,7 @@ const char *host_option(const char *name, const char *default_value);
 int host_option_int(const char *name, int default_value);
 double host_option_double(const char *name, double default_value);
 /* Changes a setting, which then wins over cmdline.txt; host_options_save()
-   writes the settings to bmti994a.cfg on the SD card. Both return 0 on
+   writes the settings to bmtrs80.cfg on the SD card. Both return 0 on
    failure. */
 int host_option_set(const char *name, const char *value);
 int host_options_save(void);
@@ -200,7 +200,7 @@ void host_log(const char *message);
 /* Where the log goes (enable_logging=off|uart|file). */
 #define HOST_LOG_OFF  0
 #define HOST_LOG_UART 1  /* serial port, GPIO14/15 at 115200 */
-#define HOST_LOG_FILE 2  /* serial port and /bmti994a.log on the SD card */
+#define HOST_LOG_FILE 2  /* serial port and /bmtrs80.log on the SD card */
 int host_log_destination(void);
 /* Changes it at once. Returns 0 if the log file cannot be opened. */
 int host_set_log_destination(int destination);
@@ -209,4 +209,4 @@ int host_set_log_destination(int destination);
 }
 #endif
 
-#endif /* BMTI994A_HOST_H_ */
+#endif /* BMTRS80_HOST_H_ */

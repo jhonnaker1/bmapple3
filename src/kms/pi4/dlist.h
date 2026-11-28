@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
 //
 // Builds HVS display list entries: one RGB plane from memory, placed and
 // scaled on the screen.
@@ -25,8 +25,8 @@
 // Pure computation, so tools/pi4kms can test it on a PC.
 //
 
-#ifndef BMTI994A_KMS_PI4_DLIST_H_
-#define BMTI994A_KMS_PI4_DLIST_H_
+#ifndef BMTRS80_KMS_PI4_DLIST_H_
+#define BMTRS80_KMS_PI4_DLIST_H_
 
 #include <stdint.h>
 

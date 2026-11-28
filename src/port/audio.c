@@ -1,19 +1,18 @@
 /*
- * audio.c - the TI's sound output for BMTI994A.
+ * audio.c - the TRS-80's sound output for BMTRS80.
  *
- * machine.cpp makes the TI's sound (the TMS9919 sound chip and the
- * Speech Synthesizer) as the emulation goes, at the output's rate; after
- * each frame it is played here (bmti994a_sound_frame()), the same on both
- * channels.
+ * SDLTRS makes the TRS-80's sound (the cassette port's bit, and the
+ * Orchestra-80/85/90 sound cards) into a ring buffer, through an SDL sound
+ * callback (sdl_shim.c); it is taken from there here, converted to the
+ * output's rate, the same on both channels unless it is stereo.
  *
- * The emulation runs at the display's pace or a timer's, never quite the
- * sound output's (an American TI's 59.94 Hz locked to a 60 Hz display is
- * 0.1% fast), so the output is kept about half full: the sound is
+ * The emulation keeps to the Pi's clock, never quite the sound output's,
+ * so the output is kept about half full: the sound is
  * squeezed or stretched a little, the more the further the buffer is from
  * half full, up to 2% (as BMCoco, BMApple2 and BMAtariST do). Dropping a
  * whole sample, or what doesn't fit, clicks.
  *
- * This file is part of BMTI994A, a bare metal TI-99/4A emulator for the
+ * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -21,8 +20,7 @@
 #include <string.h>
 
 #include "../host.h"
-#include "bmti994a.h"
-#include "ti_machine.h"
+#include "bmtrs80.h"
 
 static unsigned out_rate;            /* 0: no sound */
 static unsigned out_latency;         /* frames */
@@ -31,7 +29,7 @@ static int volume = -1;              /* 0-100, -1 until read */
 
 /* ---- Volume ---------------------------------------------------------------- */
 
-int bmti994a_volume(void)
+int bmtrs80_volume(void)
 {
 	if (volume < 0) {
 		volume = host_option_int("volume", 100);
@@ -43,20 +41,20 @@ int bmti994a_volume(void)
 	return volume;
 }
 
-void bmti994a_set_volume(int v)
+void bmtrs80_set_volume(int v)
 {
 	char text[8];
 	volume = v < 0 ? 0 : v > 100 ? 100 : v;
 	snprintf(text, sizeof text, "%d", volume);
 	if (!host_option_set("volume", text) || !host_options_save())
-		printf("BMTI994A: cannot save volume= in bmti994a.cfg\n");
+		printf("BMTRS80: cannot save volume= in bmtrs80.cfg\n");
 }
 
 /* N stereo frames to the output, at the volume. */
 static void write_frames(const int16_t *samples, unsigned n)
 {
 	static int16_t scaled[1024 * 2];
-	int v = bmti994a_volume();
+	int v = bmtrs80_volume();
 	if (v >= 100) {
 		host_sound_write(samples, n);
 		return;
@@ -75,7 +73,7 @@ static void write_frames(const int16_t *samples, unsigned n)
 
 #define AO_RATE 48000
 
-unsigned bmti994a_sound_open(void)
+unsigned bmtrs80_sound_open(void)
 {
 	unsigned ms = (unsigned) host_option_int("audio_buffer_ms", 60);
 	if (ms < 20)
@@ -86,26 +84,26 @@ unsigned bmti994a_sound_open(void)
 	   silence, so a buffer shorter than a frame's whole blocks breaks up
 	   (from BMA800XL: 40 ms on the Pi 5, 32 ms on the Pi 4). */
 	if (ms < host_sound_min_buffer_ms()) {
-		printf("BMTI994A: sound buffer %u ms is too short on this Pi; using %u ms\n",
+		printf("BMTRS80: sound buffer %u ms is too short on this Pi; using %u ms\n",
 		       ms, host_sound_min_buffer_ms());
 		ms = host_sound_min_buffer_ms();
 	}
 	/* The output may run at another rate (the VideoCore's 44.1 kHz on the
-	   Pi Zero to 3): the TI's sound is then made at that rate. The
+	   Pi Zero to 3).  The
 	   latency is asked for in 44.1 kHz frames (host.h). */
 	out_rate = host_sound_open(AO_RATE, 2, 44100 * ms / 1000);
 	out_latency = (out_rate ? out_rate : AO_RATE) * ms / 1000;
 	if (out_rate == 0)
-		printf("BMTI994A: no sound\n");
+		printf("BMTRS80: no sound\n");
 	return out_rate;
 }
 
-unsigned bmti994a_sound_rate(void)
+unsigned bmtrs80_sound_rate(void)
 {
 	return out_rate;
 }
 
-void bmti994a_feed_silence(void)
+void bmtrs80_feed_silence(void)
 {
 	unsigned frames;
 	if (out_rate == 0)
@@ -183,19 +181,54 @@ static void play_chunk(const int16_t *samples, unsigned n)
 		write_frames(samples, n);
 }
 
-/* The frame's sound: mono from the TI, in stereo to the output. */
-void bmti994a_sound_frame(void)
+/* SDLTRS's sound since the last call (at its own rate, mono or the
+   Orchestra-90's stereo), converted to the output's rate and played; or
+   silence while it plays none. Called whenever SDLTRS looks for events
+   (sdl_shim.c), a few dozen times a second. SDLTRS's callback gives
+   silence for what it hasn't made yet, so as much is taken as the time
+   since the last call is worth. */
+void bmtrs80_sound_frame(void)
 {
-	static int16_t mono[PLAY_CHUNK], stereo[PLAY_CHUNK * 2];
-	unsigned n, i;
-	if (out_rate == 0) {
-		while (ti_sound_read(mono, PLAY_CHUNK) > 0)
-			;
+	static double last, carry;
+	static int16_t in[PLAY_CHUNK * 2], stereo[PLAY_CHUNK * 2], out[(PLAY_CHUNK * 2 + 1) * 2];
+	int rate, channels;
+	double now = host_time(), exact;
+	unsigned n;
+	if (out_rate == 0 || !bmtrs80_sdl_audio(&rate, &channels) || rate <= 0) {
+		last = now;
+		carry = 0.0;
+		bmtrs80_feed_silence();
 		return;
 	}
-	while ((n = ti_sound_read(mono, PLAY_CHUNK)) > 0) {
-		for (i = 0; i < n; i++)
-			stereo[i * 2] = stereo[i * 2 + 1] = mono[i];
-		play_chunk(stereo, n);
+	if (last == 0.0 || now - last > 0.25) {
+		last = now;
+		carry = 0.0;
+		return;
+	}
+	exact = (now - last) * rate + carry;
+	last = now;
+	n = (unsigned) exact;
+	carry = exact - n;
+	while (n > 0) {
+		unsigned chunk = n > PLAY_CHUNK / 2 ? PLAY_CHUNK / 2 : n, i, want;
+		bmtrs80_sdl_audio_pull(in, (int) chunk);
+		for (i = 0; i < chunk; i++) {
+			if (channels == 2) {
+				stereo[i * 2] = in[i * 2];
+				stereo[i * 2 + 1] = in[i * 2 + 1];
+			} else {
+				stereo[i * 2] = stereo[i * 2 + 1] = in[i];
+			}
+		}
+		want = (unsigned) ((uint64_t) chunk * out_rate / (unsigned) rate);
+		if (want > PLAY_CHUNK)
+			want = PLAY_CHUNK;
+		if (want != chunk && want > 0) {
+			resample(stereo, chunk, out, want);
+			play_chunk(out, want);
+		} else {
+			play_chunk(stereo, chunk);
+		}
+		n -= chunk;
 	}
 }

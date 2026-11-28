@@ -17,7 +17,7 @@
 // Modified for BMA800XL from BMC64's src/kernel.cpp: parts of the USB,
 // frame buffer and sound handling come from it; the rest is BMA800XL's.
 //
-// Modified for BMApple2, BMAtariST and BMTI994A. The USB sticks follow Circle's
+// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80. The USB sticks follow Circle's
 // doc/usb-plug-and-play.txt and addon/fatfs/diskio.cpp.
 //
 
@@ -41,11 +41,11 @@
 extern "C" {
 // From src/port/platform.c: the emulator's entry point, which runs on core
 // 1, and its Reboot / Shut Down request.
-void bmti994a_main(void);
-void bmti994a_request_power(int power_off);
+void bmtrs80_main(void);
+void bmtrs80_request_power(int power_off);
 }
 
-static const char FromKernel[] = "bmti994a";
+static const char FromKernel[] = "bmtrs80";
 
 // FatFs volumes of the USB sticks umsd1..umsd3 (Circle's
 // addon/fatfs/ffconf.h FF_VOLUME_STRS and diskio.cpp).
@@ -98,7 +98,7 @@ void CEmulatorCore::Run(unsigned nCore) {
     while (!m_bLaunch) {
       DataMemBarrier();
     }
-    bmti994a_main();
+    bmtrs80_main();
   }
 #if RASPPI >= 4
   // Cores 2 and 3 help draw smoothed and CRT frames (src/av/video.h).
@@ -200,8 +200,8 @@ bool CKernel::Initialize(void) {
     return false;
   }
   mLogger.RegisterPanicHandler(PanicHandler);
-  mLogger.Write(FromKernel, LogNotice, "BMTI994A " BMTI994A_VERSION " (" BMTI994A_GIT
-                ", ti99sim " TI99SIM_GIT ")");
+  mLogger.Write(FromKernel, LogNotice, "BMTRS80 " BMTRS80_VERSION " (" BMTRS80_GIT
+                ", SDLTRS " SDLTRS_GIT ")");
 
   if (!mTimer.Initialize()) {
     return false;
@@ -225,8 +225,8 @@ bool CKernel::Initialize(void) {
     mLogger.Write(FromKernel, LogError, "Cannot mount the SD card");
     return false;
   }
-  // Settings saved by the BMTI994A menu win over cmdline.txt.
-  mOptions.LoadSettings("SD:/bmti994a.cfg");
+  // Settings saved by the BMTRS80 menu win over cmdline.txt.
+  mOptions.LoadSettings("SD:/bmtrs80.cfg");
 
   // Until here the log went to the serial port. No setting means no log.
   const char *logging = mOptions.Get("enable_logging", "off");
@@ -258,7 +258,7 @@ bool CKernel::Initialize(void) {
 
   const char *audio_out = mOptions.Get("audio_out", "auto");
 
-  // Full scale: BMTI994A's volume (the menu, volume=) is applied as the
+  // Full scale: BMTRS80's volume (the menu, volume=) is applied as the
   // samples are written.
   const int volume = 100;
 
@@ -336,7 +336,7 @@ TShutdownMode CKernel::Run(void) {
   // One core (the Pi Zero): the emulator runs here and yields once a frame,
   // which lets the USB task and Circle's other tasks run.
   new CUSBPlugAndPlayTask;
-  bmti994a_main();
+  bmtrs80_main();
   return ShutdownHalt;
 #else
   mEmulatorCore.Launch();
@@ -687,8 +687,8 @@ void CKernel::GamePadStatusHandler(unsigned nDeviceIndex,
   if (y < 0) state |= HOST_PAD_UP;
   if (y > 0) state |= HOST_PAD_DOWN;
 
-  // The same stick as a position, for an analog stick as the TI's
-  // joystick (src/port/input.c). Pads
+  // The same stick as a position, for an analog stick as the
+  // TRS-80's joystick (src/port/input.c). Pads
   // whose D-pad is reported as axes (kPadProfiles) have no stick.
   int ax = -1;
   int ay = -1;
@@ -843,7 +843,7 @@ int CKernel::GpioJoystick(int port) {
 // has it. They share core 1 with the emulator, and one turn a frame
 // starved them while it was busy (BMAmiga's pings took 250 ms, its web UI
 // sent 8 KB/s). 1000 by default on the Pi 4 and 5; the Pi 3 and older,
-// with less to spare for the TI, keep one turn unless it is set.
+// with less to spare for the emulator, keep one turn unless it is set.
 static u64 s_TaskTicks = (u64)-1;
 
 void CKernel::RunTasks(void) {

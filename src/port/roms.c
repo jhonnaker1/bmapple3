@@ -1,210 +1,139 @@
 /*
- * roms.c - the TI's ROMs on the card, for BMTI994A.
+ * roms.c - the TRS-80's ROMs on the card, for BMTRS80.
  *
- * Texas Instruments' ROMs (the console's ROM and GROMs, the Disk
- * Controller's and the Speech Synthesizer's) are copyrighted and not on
- * the card: the user copies them to its roms folder (roms/README.txt). At
- * each start, what ti99sim needs is made from them (roms_make.cpp):
+ * SDLTRS starts each model from one ROM file: level2.rom (the Model I's
+ * Level II BASIC, 12K), model3.rom (the Model III's, 14K, which the Model
+ * 4 starts from too) and model4p.rom (the Model 4P's boot ROM). They are in
+ * the card's roms folder. Without one SDLTRS starts its own stand-in: a
+ * message for the Model I, III and 4, and Peter Cervasio's free boot ROM
+ * (from xtrs) for the 4P, which starts LS-DOS from a disk.
  *
- *   TI-994A.ctg    the console, from MAME's or Classic99's dumps
- *   ti-disk.ctg    the Disk Controller, from disk.bin (or MAME's halves)
- *   spchrom.bin    the speech ROM, from MAME's two halves
- *   name.ctg       from any name.dat recipe (ti99sim's convert-ctg format)
+ * Dumps of the ROM chips, as MAME names them, are put together into those
+ * files the first time (if the files aren't there):
  *
- * unless they're there already. Every console ROM cartridge in roms can be
- * chosen in the menu (Machine, Console ROM): a TI-99/4A's, a QI console's
- * or a modified one.
+ *   level2.rom   rom-a.z1, rom-b.z2, rom-c.z3 (MAME's trs80l2)
+ *   model3.rom   8041364.u104, 8040332.u105 and 8040316c.u106 (or
+ *                8040316b.u106) (trs80m3), or trs80m4.rom (trs80m4)
+ *   model4p.rom  8075332.u69 (trs80m4p)
  *
- * Cartridges in their ROM files (name-C.bin and the others of the
- * cartridge) are made into name.ctg in the cartridges folder when they are
- * first chosen.
+ * The chips can be in the roms folder itself or in a folder of the MAME
+ * set's name in it (roms/trs80l2/rom-a.z1).
  *
- * This file is part of BMTI994A, a bare metal TI-99/4A emulator for the
+ * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
-#include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "../host.h"
-#include "bmti994a.h"
-#include "roms_make.h"
+#include "bmtrs80.h"
 
-#define MAX_CONSOLES 16
-
-static char console_paths[MAX_CONSOLES][512];
-static char console_names[MAX_CONSOLES][64];
-static int console_count;
-static int speech_rom, disk_rom;
-
-static int exists(const char *path)
+static const char *rom_name(int model)
 {
-	struct stat st;
-	return stat(path, &st) == 0 && S_ISREG(st.st_mode);
-}
-
-/* NAME in the roms folder, whatever its case: its path in PATH. */
-static int find_rom(const char *name, char *path, unsigned size)
-{
-	char dir[256];
-	DIR *d;
-	struct dirent *e;
-	int found = FALSE;
-	bmti994a_card_path(dir, sizeof dir, "roms", "");
-	d = opendir(dir);
-	if (d == NULL)
-		return FALSE;
-	while ((e = readdir(d)) != NULL) {
-		if (strcasecmp(e->d_name, name) == 0) {
-			bmti994a_card_path(path, size, "roms", e->d_name);
-			found = TRUE;
-			break;
-		}
+	switch (model) {
+	case 1: return "level2.rom";
+	case 3:
+	case 4: return "model3.rom";
+	case 5: return "model4p.rom";
 	}
-	closedir(d);
-	return found;
+	return "";
 }
 
-static int has_ext(const char *name, const char *ext)
+const char *bmtrs80_rom_path(int model)
 {
-	const char *dot = strrchr(name, '.');
-	return dot != NULL && strcasecmp(dot, ext) == 0;
+	static char paths[3][300];
+	int i = model == 1 ? 0 : model == 5 ? 2 : 1;
+	bmtrs80_card_path(paths[i], sizeof paths[i], "roms", rom_name(model));
+	return paths[i];
 }
 
-/* Every name.dat in DIR without its name.ctg: made. */
-static void make_from_recipes(const char *dir_name)
+int bmtrs80_have_rom(int model)
 {
-	char dir[256];
-	DIR *d;
-	struct dirent *e;
-	bmti994a_card_path(dir, sizeof dir, dir_name, "");
-	d = opendir(dir);
-	if (d == NULL)
-		return;
-	while ((e = readdir(d)) != NULL) {
-		char dat[512], ctg[512], name[256];
-		if (e->d_name[0] == '.' || !has_ext(e->d_name, ".dat"))
-			continue;
-		snprintf(name, sizeof name, "%s", e->d_name);
-		bmti994a_card_path(dat, sizeof dat, dir_name, name);
-		strcpy(strrchr(name, '.'), ".ctg");
-		bmti994a_card_path(ctg, sizeof ctg, dir_name, name);
-		if (!exists(ctg) && ti_make_from_dat(dat, ctg) != 0)
-			printf("BMTI994A: cannot make %s from %s\n", ctg, dat);
+	return access(bmtrs80_rom_path(model), R_OK) == 0;
+}
+
+/* Reads chip NAME (SIZE bytes) from the roms folder or roms/SET into BUF.
+   Returns 0, or -1. */
+static int read_chip(const char *set, const char *name, unsigned size, unsigned char *buf)
+{
+	char path[300], sub[96];
+	FILE *f;
+	size_t n;
+	bmtrs80_card_path(path, sizeof path, "roms", name);
+	f = fopen(path, "rb");
+	if (f == NULL) {
+		snprintf(sub, sizeof sub, "%s/%s", set, name);
+		bmtrs80_card_path(path, sizeof path, "roms", sub);
+		f = fopen(path, "rb");
 	}
-	closedir(d);
-}
-
-static void find_consoles(void)
-{
-	char dir[256];
-	DIR *d;
-	struct dirent *e;
-	console_count = 0;
-	bmti994a_card_path(dir, sizeof dir, "roms", "");
-	d = opendir(dir);
-	if (d == NULL)
-		return;
-	while ((e = readdir(d)) != NULL && console_count < MAX_CONSOLES) {
-		char path[512], title[64];
-		if (e->d_name[0] == '.' || !has_ext(e->d_name, ".ctg"))
-			continue;
-		bmti994a_card_path(path, sizeof path, "roms", e->d_name);
-		if (ti_ctg_kind(path, title, sizeof title) != TI_CTG_CONSOLE)
-			continue;
-		snprintf(console_paths[console_count], sizeof console_paths[0], "%s", path);
-		snprintf(console_names[console_count], sizeof console_names[0], "%.63s",
-		         title[0] ? title : e->d_name);
-		console_count++;
-	}
-	closedir(d);
-}
-
-void bmti994a_roms_prepare(void)
-{
-	char roms[256], path[512];
-	bmti994a_card_path(roms, sizeof roms, "roms", "");
-	mkdir(roms, 0777);
-	if (!find_rom("TI-994A.ctg", path, sizeof path)) {
-		bmti994a_card_path(path, sizeof path, "roms", "TI-994A.ctg");
-		ti_make_console(roms, path);
-	}
-	if (!find_rom("ti-disk.ctg", path, sizeof path)) {
-		bmti994a_card_path(path, sizeof path, "roms", "ti-disk.ctg");
-		ti_make_disk_controller(roms, path);
-	}
-	if (!find_rom("spchrom.bin", path, sizeof path)) {
-		bmti994a_card_path(path, sizeof path, "roms", "spchrom.bin");
-		ti_make_speech_rom(roms, path);
-	}
-	make_from_recipes("roms");
-	make_from_recipes("cartridges");
-	find_consoles();
-	speech_rom = find_rom("spchrom.bin", path, sizeof path);
-	disk_rom = find_rom("ti-disk.ctg", path, sizeof path);
-	printf("BMTI994A: %d console ROM(s)%s%s\n", console_count,
-	       speech_rom ? ", the speech ROM" : "", disk_rom ? ", the Disk Controller's ROM" : "");
-}
-
-int bmti994a_console_count(void)
-{
-	return console_count;
-}
-
-const char *bmti994a_console_path(int n)
-{
-	return n >= 0 && n < console_count ? console_paths[n] : "";
-}
-
-const char *bmti994a_console_name(int n)
-{
-	return n >= 0 && n < console_count ? console_names[n] : "";
-}
-
-const char *bmti994a_default_console(void)
-{
-	const char *chosen = host_option("console", "");
-	int i;
-	for (i = 0; i < console_count; i++)
-		if (strcmp(console_paths[i], chosen) == 0)
-			return console_paths[i];
-	for (i = 0; i < console_count; i++) {
-		const char *slash = strrchr(console_paths[i], '/');
-		if (strcasecmp(slash ? slash + 1 : console_paths[i], "TI-994A.ctg") == 0)
-			return console_paths[i];
-	}
-	return console_count > 0 ? console_paths[0] : NULL;
-}
-
-int bmti994a_have_speech_rom(void)
-{
-	return speech_rom;
-}
-
-int bmti994a_have_disk_rom(void)
-{
-	return disk_rom;
-}
-
-int bmti994a_cartridge_file(const char *path, char *ctg, unsigned size)
-{
-	char name[128], dir[256];
-	if (has_ext(path, ".ctg")) {
-		if (!exists(path))
-			return -1;
-		snprintf(ctg, size, "%s", path);
-		return 0;
-	}
-	if (!ti_is_cartridge_rom(path))
+	if (f == NULL)
 		return -1;
-	ti_cartridge_rom_name(path, name, sizeof name);
-	bmti994a_card_path(dir, sizeof dir, "cartridges", "");
+	n = fread(buf, 1, size + 1, f);
+	fclose(f);
+	if (n != size) {
+		printf("BMTRS80: %s isn't %u bytes\n", path, size);
+		return -1;
+	}
+	return 0;
+}
+
+struct chip {
+	const char *name;
+	unsigned size;
+};
+
+/* Puts CHIPS (from MAME's SET) together into the ROM file for MODEL. */
+static int make_rom(int model, const char *set, const struct chip *chips, int count)
+{
+	unsigned char buf[0x4000];
+	unsigned at = 0;
+	const char *path = bmtrs80_rom_path(model);
+	FILE *f;
+	int i;
+	for (i = 0; i < count; i++) {
+		if (at + chips[i].size > sizeof buf || read_chip(set, chips[i].name, chips[i].size,
+		                                                 buf + at) != 0)
+			return -1;
+		at += chips[i].size;
+	}
+	f = fopen(path, "wb");
+	if (f == NULL || fwrite(buf, 1, at, f) != at) {
+		if (f != NULL)
+			fclose(f);
+		unlink(path);
+		printf("BMTRS80: cannot write %s\n", path);
+		return -1;
+	}
+	fclose(f);
+	printf("BMTRS80: made %s from %s's ROMs\n", path, set);
+	return 0;
+}
+
+void bmtrs80_roms_prepare(void)
+{
+	static const struct chip level2[] = {
+		{"rom-a.z1", 0x1000}, {"rom-b.z2", 0x1000}, {"rom-c.z3", 0x1000}
+	};
+	static const struct chip m3c[] = {
+		{"8041364.u104", 0x2000}, {"8040332.u105", 0x1000}, {"8040316c.u106", 0x800}
+	};
+	static const struct chip m3b[] = {
+		{"8041364.u104", 0x2000}, {"8040332.u105", 0x1000}, {"8040316b.u106", 0x800}
+	};
+	static const struct chip m4[] = { {"trs80m4.rom", 0x3800} };
+	static const struct chip m4p[] = { {"8075332.u69", 0x1000} };
+	char dir[300];
+	bmtrs80_card_path(dir, sizeof dir, "roms", "");
 	mkdir(dir, 0777);
-	bmti994a_card_path(ctg, size, "cartridges", name);
-	if (exists(ctg))
-		return 0;
-	return ti_make_cartridge(path, ctg);
+	if (!bmtrs80_have_rom(1))
+		make_rom(1, "trs80l2", level2, 3);
+	if (!bmtrs80_have_rom(3) && make_rom(3, "trs80m3", m3c, 3) != 0
+	    && make_rom(3, "trs80m3", m3b, 3) != 0)
+		make_rom(3, "trs80m4", m4, 1);
+	if (!bmtrs80_have_rom(5))
+		make_rom(5, "trs80m4p", m4p, 1);
 }

@@ -1,11 +1,11 @@
 #
-# BMTI994A - bare metal TI-99/4A emulator for the Raspberry Pi Zero, 2, 3,
+# BMTRS80 - bare metal TRS-80 emulator for the Raspberry Pi Zero, 2, 3,
 # 4 and 5
 #
 # Raspberry Pi firmware settings. Emulator options are in cmdline.txt.
 #
 
-# BMTI994A runs in 32 bit mode on the Pi Zero, 2 and 3, and in 64 bit mode
+# BMTRS80 runs in 32 bit mode on the Pi Zero, 2 and 3, and in 64 bit mode
 # on the Pi 4 and 5, with a kernel for each board.
 arm_64bit=0
 # [pi0] also matches the Zero 2 W, which [pi02] then sets to the Pi 3's.
@@ -35,14 +35,10 @@ framebuffer_depth=32
 framebuffer_ignore_alpha=1
 [all]
 
-# Video: 1280x720 at 60 Hz, the right rate for an American TI (59.94 Hz).
-# A European TI (PAL) runs at 50 Hz: hdmi_mode=19 below. The emulator's
-# frames are locked to the display when its refresh rate is that close,
-# which gives perfectly smooth scrolling. On the Pi 4, Pi 400 and Pi 5
-# BMTI994A sets the display to the TI's exact rate itself (see
-# docs/PI4.md); hdmi_mode only chooses the resolution on the Pi 4 (the
-# Pi 5's firmware uses the display's preferred one; choose it under Video,
-# Resolution).
+# Video: 1280x720 at 60 Hz, a TRS-80 monitor's rate. On the Pi 4, Pi 400
+# and Pi 5 BMTRS80 sets the display to 60 Hz itself (see docs/PI4.md);
+# hdmi_mode only chooses the resolution on the Pi 4 (the Pi 5's firmware
+# uses the display's preferred one; choose it under Video, Resolution).
 disable_overscan=1
 hdmi_group=1
 hdmi_mode=4
