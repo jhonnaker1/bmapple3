@@ -149,6 +149,13 @@ tools/hostsim              Runs the emulator port on a PC for testing
 tools/a3run                Runs the core alone on a PC, for development
 ```
 
+## Contributors
+
+- [Jawaid Bazyar](https://github.com/jawaidbazyar2):
+  [GSSquared](https://github.com/jawaidbazyar2/gssquared), whose 6502 and
+  floppy disk code (the Disk III's logic state sequencer and its .dsk, .po
+  and .woz images) run BMApple3's Apple III.
+
 ## Licence
 
 BMApple3 is free software under the GNU General Public License version 3;
