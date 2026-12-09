@@ -1,46 +1,48 @@
-The TRS-80's ROMs
-=================
+The Apple III's ROMs
+===================
 
-The Model I, III and 4 start from Tandy's ROMs (Microsoft's BASIC in
-them). They are copyrighted, so they are not on the card: copy your own
-into this folder (roms). The Model 4P needs none: SDLTRS has a free boot
-ROM for it (Peter Cervasio's, from xtrs), which starts LS-DOS 6.3.1 from
-a disk.
+The Apple III starts from Apple's 4K boot ROM. It is copyrighted, so it
+is not on the card: copy it into this folder (roms). The cards for the
+Apple III's slots have ROMs of their own, which go here too.
 
-The files SDLTRS starts from
-----------------------------
+The files
+---------
 
-  level2.rom   the Model I's Level II BASIC (12K)
-  model3.rom   the Model III's ROM (14K); the Model 4 starts from it too
-  model4p.rom  the Model 4P's boot ROM (4K), if you want Tandy's own
+  apple3.rom                  the Apple III's boot ROM (4096 bytes); needed
+  cffa20ee02.bin              the CFFA 2.0 CompactFlash card's (4096 bytes),
+                              for hard disks
+  thunderclock plus rom.bin   the ThunderClock Plus's (2048 bytes)
+  applicard-v9.bin            PCPI's Applicard's (2048 bytes), for CP/M
+  focusrom.bin                the Focus Drive's (4096 bytes)
+  cms scsi ii interface card rom 3-1-90.bin
+                              the CMS SCSI II card's (8192 bytes)
+  softcard3.rom               Microsoft's SoftCard ///'s (256 bytes)
+  341-0270-c.4b, 341-0269.2b  the Apple II Mouse Card's (2048 bytes each:
+                              its EPROM and its 68705's)
+  soshdboot.bin               Rob Justice's SOSHDBOOT (4096 bytes): a boot
+                              ROM that starts from a hard disk; used with
+                              rom=soshdboot.bin in bmapple3.cfg
 
-Or MAME's sets, unzipped here
------------------------------
+All are in MAME's ROM sets, under these names: unzip them into this
+folder.
 
-BMTRS80 puts the chips together into those files when it starts:
+  apple3.zip     apple3.rom, soshdboot.bin
+  a2cffa02.zip   cffa20ee02.bin
+  a2thunpl.zip   thunderclock plus rom.bin
+  a2aplcrd.zip   applicard-v9.bin
+  a2focdrv.zip   focusrom.bin
+  cmsscsi.zip    cms scsi ii interface card rom 3-1-90.bin
+  softcard3.zip  softcard3.rom
+  a2mouse.zip    341-0270-c.4b, 341-0269.2b
 
-  trs80l2.zip  rom-a.z1, rom-b.z2, rom-c.z3            -> level2.rom
-  trs80m3.zip  8041364.u104, 8040332.u105,
-               8040316c.u106 (or 8040316b.u106)       -> model3.rom
-               or trs80m4/trs80m4.rom                  -> model3.rom
-               trs80m4p/8075332.u69                    -> model4p.rom
+The Titan /// Plus II, the Mockingboard and the Grafex-32 have no ROM.
 
-The chips can be in this folder or in a folder named after the set
-(roms/trs80m3/8041364.u104).
+The cards
+---------
 
-Without them
-------------
-
-A model without its ROM starts SDLTRS's stand-in, which says so. The
-menu (F12, Machine) shows which ROM each model uses.
-
-LDOS and LS-DOS
----------------
-
-Each model starts its own DOS from the disks folder by itself: LDOS 5.3.1
-(ld1-531.dsk, the Model I; ld3-531.dsk, the Model III and the Model 4 in
-its Model III mode), which are on the card, and LS-DOS 6.3.1 (ld4-631.dsk,
-the Model 4P). LS-DOS isn't on the card (its disk also has Microsoft's
-BASIC): get the Model 4 disk image (ld4-631.zip) from Tim Mann's site,
-https://tim-mann.org/misosys.html, and unzip ld4-631.dsk into the disks
-folder. Their dates end in 2011: type a date before 2012.
+A card goes in a slot from the menu (F12, Machine, Slot 1 to 4), or with
+slot1= to slot4= in bmapple3.cfg (cffa2, thclock, applicard, focusdrive,
+cmsscsi, titan3plus2, softcard3, mockingboard, mouse or grafex). Choosing
+a hard disk (F12, Disks) puts the CFFA card in slot 1 if no slot has a
+hard disk card.
+Without its ROM a card stays out, and the menu says which file it needs.

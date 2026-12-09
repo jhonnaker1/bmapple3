@@ -1,5 +1,9 @@
-SDLTRS, the TRS-80 Model I/III/4/4P emulator BMTRS80 is built on
+SDLTRS, the TRS-80 emulator, and xtrs, which it comes from
 https://codeberg.org/JenGun/SDLTRS
+
+BMApple3's menu font (src/port/font_trs.h) is the TRS-80 Model 4's
+character set from SDLTRS's trs_chars.c (xtrs's); no other SDLTRS code
+is in BMApple3, which came from BMTRS80, a port of SDLTRS.
 
 ==== SDLTRS (LICENSE) ====
 
@@ -69,35 +73,3 @@ BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
 ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-==== The free Model 4P boot ROM compiled into SDLTRS (utilities/xtrsrom4p.README) ====
-
-Free Model 4P mode boot ROM for xtrs
-Copyright 1999, Peter W. Cervasio
-
-Permission is hereby granted, free of charge, to any person
-obtaining a copy of this software and associated documentation
-files (the "Software"), to deal in the Software without
-restriction, including without limitation the rights to use, copy,
-modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
-BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
-ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-
-==== The Exatron Stringy Floppy ROM compiled into SDLTRS (utilities/esfrom.z80) ====
-
-;;;
-;;; Exatron Stringy Floppy ROM code, from the "ESF Advanced Programmer's Guide".
-;;; Believed to be in the public domain.

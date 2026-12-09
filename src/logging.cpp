@@ -21,7 +21,7 @@
 // third_party/common/menu_logging_device.cpp: rewritten as CLogDevice for
 // BMA800XL's enable_logging settings.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Based on BMC64's CLoggingDevice.
 //

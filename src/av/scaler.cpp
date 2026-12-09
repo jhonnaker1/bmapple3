@@ -28,7 +28,7 @@
 //     Software Foundation; either version 2 of the License, or (at your option)
 //     any later version.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // See scaler.h for what this is, the sources it follows and where it
 // differs from them.
@@ -39,7 +39,7 @@
 #include <math.h>
 #include <string.h>
 
-// BMTRS80's crt-pi settings (BMC64's defaults, see scaler.h).
+// BMApple3's crt-pi settings (BMC64's defaults, see scaler.h).
 const float Pi4Scaler::CurvatureX = 0.10f;
 const float Pi4Scaler::CurvatureY = 0.15f;
 const float Pi4Scaler::ScanlineWeight = 6.0f;

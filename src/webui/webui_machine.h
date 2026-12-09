@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/webui_machine.h, unchanged.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // What the web UI can do on the machine this build emulates: the machine
 // running, the file types Autostart accepts, and the emulator's settings
@@ -41,7 +41,7 @@ struct WebUiMachine {
 
 const WebUiMachine *WebUiMachineGet(void);
 
-// The machine running, as the menu names it ("TRS-80 Model 4P").
+// The machine running, as the menu names it ("Apple III, 256K").
 const char *WebUiMachineName(void);
 
 // TRUE if Autostart accepts files with this extension (any case).

@@ -20,7 +20,7 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/js/app.js: without
 // the Profiles and Update pages.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Entry point: wires the modules together and switches between views.
 //

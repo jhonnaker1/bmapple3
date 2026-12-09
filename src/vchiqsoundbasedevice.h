@@ -17,7 +17,7 @@
 // Modified for BMA800XL: BMC64's vicesoundbasedevice, with the class
 // renamed from ViceSoundBaseDevice to VchiqSoundBaseDevice.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 
 #ifndef _vchiq_sound_base_device_h

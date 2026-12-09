@@ -73,7 +73,7 @@ jobs:
       - name: Cache Arm GNU Toolchain
         uses: actions/cache@v6
         with:
-          path: ~/.cache/bmtrs80/toolchains
+          path: ~/.cache/bmapple3/toolchains
           key: arm-gnu-toolchain-15.2.rel1-arm-none-eabi-aarch64-none-elf
 
       - name: Build ${{ matrix.board }}
@@ -114,12 +114,12 @@ jobs:
         run: ./check_release_files.sh --release
 
       - name: Zip the SD card files
-        run: cd build/sdcard && zip -r "../../bmtrs80-${{ github.ref_name }}.zip" .
+        run: cd build/sdcard && zip -r "../../bmapple3-${{ github.ref_name }}.zip" .
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          name: BMTRS80 ${{ github.ref_name }}
-          files: bmtrs80-${{ github.ref_name }}.zip
+          name: BMApple3 ${{ github.ref_name }}
+          files: bmapple3-${{ github.ref_name }}.zip
           generate_release_notes: false
           draft: true

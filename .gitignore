@@ -10,7 +10,7 @@ build/
 .board
 
 # Release archives
-bmtrs80-*.zip
+bmapple3-*.zip
 
 # PC test harness
 tools/hostsim/build/
@@ -32,3 +32,4 @@ docs/a*/*.md
 # Local launch settings (the app's browser pane)
 .claude/launch.json
 .DS_Store
+tools/a3run/build/

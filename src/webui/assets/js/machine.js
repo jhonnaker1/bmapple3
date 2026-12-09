@@ -18,9 +18,9 @@
 // Modified for BMA800XL from BMC64's src/webui/assets/js/machine.js: the
 // Atari 800XL, without profiles and the BASIC editor.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
-// The machine BMTRS80 is running and what the web UI can do on it, from the
+// The machine BMApple3 is running and what the web UI can do on it, from the
 // "machine" and "caps" of /api/status (webui_machine.cpp on the device).
 //
 
@@ -48,16 +48,16 @@ export async function loadMachine() {
   }
 }
 
-// Machine name, e.g. "TRS-80 Model 4P".
+// Machine name, e.g. "Apple III, 256K".
 export const machineName = () => current.name;
 
-// The part before any comma (the whole name, for the TRS-80).
+// The part before any comma ("Apple III").
 export const machineShortName = () => current.name.split(",")[0] || "machine";
 
 // Name for display.
 export const machineDisplayName = () => current.name || "machine";
 
-// The emulator's settings file, "/bmtrs80.cfg".
+// The emulator's settings file, "/bmapple3.cfg".
 export const mainSettingsFile = () => current.settings;
 
 // Whether Autostart accepts files with this extension.

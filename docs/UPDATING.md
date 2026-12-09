@@ -1,41 +1,72 @@
-# Updating SDLTRS and Circle
+# Updating the Apple III core and Circle
 
-## SDLTRS
+BMApple3's Apple III (`src/apple3/`) is its own code: a port of MAME's
+Apple /// driver onto GSSquared's 6502 and floppy disk code. Neither is a
+submodule: the MAME driver was translated, and the GSSquared and Z80 files
+BMApple3 uses are copied into `third_party/`.
 
-SDLTRS is a git submodule in `third_party/sdltrs`:
-https://codeberg.org/JenGun/SDLTRS (Jens Guenther's, with releases on
-SourceForge as sdltrs). It is used unmodified; everything specific to
-BMTRS80 is in `src/port/`:
+## MAME's Apple /// driver
 
-| File | What it has to do with SDLTRS |
-|---|---|
-| `src/port/sdltrs.mk` | The list of SDLTRS source files to compile (its `src/Makefile`, without `main.c`, the debugger and the X11 clipboard), and its compiler options (`-DNOX -DAUDIO`) |
-| `src/port/compat/SDL.h` | The SDL 1.2 functions, types and constants SDLTRS uses, with SDL 1.2's values |
-| `src/port/sdl_shim.c` | Those functions on the Pi. SDLTRS's SDL 1.2 code (its `#ifndef SDL2` parts) is what runs |
-| `src/port/compat/sys/termios.h` | What `trs_uart.c` needs from termios, which circle-newlib lacks |
-| `src/port/platform.c` | Starts SDLTRS as its `main.c` does; calls `trs_reset()`, `trs_disk_insert()`, `trs_state_save()` and the rest |
-| `src/port/input.c` | Calls `trs_joy_hat()`, `trs_joy_button_down()` and `trs_joy_button_up()` |
-| `tools/make_font.py` | Reads `src/trs_chars.c` for the menu's font |
+`src/apple3/apple3.cpp` follows MAME 0.281's `src/mame/apple/apple3.cpp`,
+`apple3_m.cpp`, `apple3_v.cpp` and `apple3.h`, keeping their structure and
+names where it can (`c0xx_r`, `update_memory`, the video mode functions),
+so a later MAME change can be found and carried over by hand:
 
-To move to a newer SDLTRS:
+1. Diff MAME's driver files between 0.281 and the new version (`git diff
+   mame0281 mameNNNN -- src/mame/apple/apple3*` in a MAME checkout), and
+   its devices BMApple3 follows: `src/devices/machine/wozfdc.cpp`,
+   `6522via.cpp`, `mos6551.cpp`, and the cards in `src/devices/bus/a2bus/`
+   (`a2cffa.cpp`, `a2thunderclock.cpp`, `pcpi.cpp`).
+2. Make the same change in `src/apple3/` (`apple3.cpp`, `a3disk.cpp`,
+   `via6522.cpp`, `a3acia.cpp`, `a3card.cpp`).
+3. Run the tests (below), and check the screens against the new MAME.
 
-1. Point the submodule at the new commit.
-2. Compare `src/Makefile`'s `SRCS` with `SDLTRS_SRCS` in
-   `src/port/sdltrs.mk`, and build: a function SDLTRS starts to use from
-   SDL shows as a missing symbol, to add to `compat/SDL.h` and
-   `sdl_shim.c`. Check `main.c` against `bmtrs80_main()`, and
-   `trs_options.c`'s option names against `write_first_config()`.
-3. Build and test on the PC first: `tools/hostsim/run_tests.sh` (with
-   `BMTRS80_ROMS` set to a folder with MAME's TRS-80 sets), and try some
-   programs in the live simulator (`tools/hostsim/live.sh`). Then build
-   the kernels (`./build_sdcard.sh`) and try them on a Pi.
-4. Update the commit in `docs/THIRD_PARTY.md`, and `sdcard/licenses/sdltrs.txt`
-   if its licences changed, and commit:
+MAME is the reference for how BMApple3 behaves. `tools/mameref/` has what
+the checks against it use: `seq.lua`, a MAME script that presses keys and
+saves snapshots at given frames, as the simulator's scripts do, and
+`compare.py`, which compares a MAME snapshot with a simulator screenshot
+pixel for pixel. For example, the Confidence program's first video test:
 
-   ```
-   git add third_party/sdltrs src/port docs/THIRD_PARTY.md sdcard/licenses/sdltrs.txt
-   git commit -m "Update SDLTRS to <commit>"
-   ```
+```
+SEQ="2400:ret 3600:esc 3800:down 3840:down 3880:down 3900:ret 4500:ret" \
+SNAPS=5200 END=5201 mame apple3 -window -nothrottle -skip_gameinfo \
+    -sound none -flop1 Apple3Confidence.dsk -snapshot_directory snap \
+    -autoboot_script tools/mameref/seq.lua
+python3 tools/mameref/compare.py snap/apple3/0000.png shot.ppm
+```
+
+with `shot.ppm` from the simulator at frame 5200 after the same keys. Use
+a MAME whose ROM set matches your `apple3.zip`: a newer MAME that expects
+another dump of `apple3.rom` stops at a warning before it starts, and the
+key presses then land at the wrong time.
+
+## GSSquared
+
+`third_party/gssquared/` has the GSSquared files BMApple3 builds (the
+6502, the WOZ and disk image code), from the commit named in its
+`README.BMApple3.md`, which also lists BMApple3's changes to them (marked
+"BMApple3" in the source). `src/apple3/shim/` stands in for the parts of
+GSSquared those files include (`cpu.hpp`, `NClock.hpp`, `gs2.hpp`), and
+`src/apple3/a3disk.cpp` adapts its Disk II drive and controller.
+
+To move to a newer GSSquared, copy the same files from it, apply the
+changes listed in `README.BMApple3.md` again, build (a change in what they
+include shows up in the shim), and update the commit there and in
+`docs/THIRD_PARTY.md`.
+
+## z80
+
+`third_party/z80/` is superzazu's Z80, unchanged, from the commit in its
+`README.BMApple3.md`. Copy the new `z80.c` and `z80.h`, and update the
+commit there and in `docs/THIRD_PARTY.md`.
+
+## Testing
+
+Test on the PC first: `tools/hostsim/run_tests.sh` (with `BMAPPLE3_ROMS`
+set to a folder with MAME's `apple3.zip`; see
+[SIMULATOR.md](SIMULATOR.md)), and try some disks in the live simulator
+(`tools/hostsim/live.sh`). Then build the kernels (`./build_sdcard.sh`)
+and try them on a Pi.
 
 ## circle-stdlib (Circle and newlib)
 

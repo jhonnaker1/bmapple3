@@ -21,7 +21,7 @@
 // the BMA800XL host name, version and power and reset requests; BMC64's
 // profiles are removed.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Optional LAN web UI, from BMC64. Serves a small single-page app that
 // shows status, manages the files on the SD card and can reboot the
@@ -31,7 +31,7 @@
 #ifndef _webui_h
 #define _webui_h
 
-// BMTRS80 always builds the web UI.
+// BMApple3 always builds the web UI.
 #define BMC64_WEBUI 1
 
 class CNetSubSystem;

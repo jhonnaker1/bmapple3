@@ -1,55 +1,57 @@
-BMTRS80 - bare metal TRS-80 emulator for the Raspberry Pi
-===========================================================
+BMApple3 - bare metal Apple III emulator for the Raspberry Pi
+=============================================================
 
 Copy everything here to the root of a FAT32 SD card and boot a Raspberry
 Pi from it (Pi 5, 500, 4, 400, 3, Zero 2 W, 2, Zero), with a USB keyboard
 (and a gamepad if you like) connected.
 
-The ROMs: the Model I, III and 4 start from Tandy's ROMs, which are
-copyrighted, so they are not included. Copy yours into the roms folder
-(see roms/README.txt): level2.rom and model3.rom, or MAME's trs80l2 and
-trs80m3 sets, unzipped. The Model 4P needs none.
+The ROM: the Apple III starts from Apple's 4K boot ROM, which is
+copyrighted, so it is not included. Copy apple3.rom (in MAME's apple3.zip)
+into the roms folder; see roms/README.txt, which also lists the ROMs of the
+cards for the slots.
 
-Each model starts its DOS by itself: LDOS 5.3.1 for the Model I, III and
-4 (on the card, in disks: see licenses/ldos.txt), and LS-DOS 6.3.1 for the
-4P: get it from Tim Mann's site (https://tim-mann.org/misosys.html,
-the Model 4 disk image, ld4-631.zip) and put ld4-631.dsk in the disks
-folder. Their dates end in 2011. For BASIC instead: F12, Disks, Start in
-BASIC (or turn off Put the Model's DOS in Drive :0 there).
+Disks: SOS and the Apple III's software are Apple's and others': copy
+your disk images (140K .dsk, .do, .po, or .woz) into the disks folder.
+F12, Disks, the built-in drive (.D1) or .D2 to .D4, Insert a Disk; the
+Apple III starts from the disk in .D1 (F12, Disks, Start from the Disk in
+.D1, or switch it off and on). With no disk it says RETRY.
 
-The first time, it is a Model I starting LDOS if level2.rom is there, and
-otherwise a Model 4P starting LS-DOS. F12, Machine, changes the model, and
-its DOS goes in drive :0.
+Hard disks: the CFFA 2.0 CompactFlash card (its ROM in roms) with raw
+images of 512-byte sectors in the harddisks folder: F12, Disks, Hard Disk
+1. A MAME .chd is made one with: chdman extracthd -i x.chd -o x.hdv
 
-Disks: F12, Disks, a drive, Insert a Disk, and choose an image (JV1, JV3
-or DMK: .dsk, .dmk). Programs (.cmd) and cassettes (.cas, .cpt, .wav):
-F12, Programs and Cassettes.
+The slots: F12, Machine, Slot 1 to 4: the CFFA card, the ThunderClock Plus
+or PCPI's Applicard (CP/M on its Z80), each with its ROM in roms; also
+the Focus Drive, CMS SCSI II, Titan /// Plus II, SoftCard ///,
+Mockingboard, Mouse Card and Grafex-32 (F10 shows its screen).
+
+The serial port: serial= in bmapple3.cfg (F12, Machine, Serial Port):
+printer (printer/serial.txt), tcp:HOST:PORT (connect to a server) or
+listen:PORT (wait for one: ADTPro's Serial IP connects to it).
+
+  F12          BMApple3's menu
+  F11          RESET                  Ctrl+F11     CTRL-RESET
+  Caps Lock    ALPHA LOCK (on to start with)
+  Left Alt     Open Apple             Right Alt    Solid Apple
+
+Gamepads are the joystick: stick or D-pad to move, A and B its buttons,
+Home (or Select+Start) for the menu.
 
 USB sticks (FAT, up to three): while one is in, it is the folder USB: in
 the card's top folder in the menu's file browser.
 
-  F12        BMTRS80's menu        F7           SDLTRS's menu
-  Esc        Break                 Home         Clear
-  F10        the reset button      Shift+F10    off and on
-
-Gamepads are the joystick: stick or D-pad to move, A or B to fire, X
-Space, Y Enter, Home (or Select+Start) for the menu.
-
-Saved states: F12, Save State and Load State (in the states folder).
-SDLTRS's settings (the model, the disks and the rest) are in bmtrs80.t8c;
-F12, Machine, Keep These Settings saves them.
-
 Networking: choose Ethernet or Wi-Fi under Network in the menu (or add
 network=ethernet or network=wifi to cmdline.txt), then open the address
 shown on screen in a browser to manage the files on this card and start
-disks and programs.
+disks.
 
-No need to shut down: just switch it off.
+No need to shut down: just switch it off (disk writes go to the card once
+the drive stops).
 
-Licences: BMTRS80 is under the GPL version 3 (LICENSE.txt); the licenses
-folder has the notices for other projects' code it includes (SDLTRS and
-the rest), and the firmware folder the Raspberry Pi and Wi-Fi firmware's
-licences.
+Licences: BMApple3 is under the GPL version 3 (LICENSE.txt); the licenses
+folder has the notices for other projects' code it includes (MAME's Apple
+/// driver, GSSquared, the Z80 emulator and the rest), and the firmware
+folder the Raspberry Pi and Wi-Fi firmware's licences.
 
-Options are in cmdline.txt; see docs/USER_GUIDE.md in BMTRS80's source
-for all of them: https://github.com/jhonnaker1/bmtrs80
+Options are in cmdline.txt and bmapple3.cfg; see docs/USER_GUIDE.md in
+BMApple3's source for all of them: https://github.com/jhonnaker1/bmapple3

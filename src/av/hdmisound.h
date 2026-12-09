@@ -18,7 +18,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // HDMI sound on either HDMI port of the Pi 4 or 5. Circle's
 // CHDMISoundBaseDevice drives HDMI0 only ("This driver does not support
@@ -55,8 +55,8 @@
 //    off); the Pi 5's DVP is the same block ("brcm,brcm2711-dvp").
 //
 
-#ifndef BMTRS80_AV_HDMISOUND_H_
-#define BMTRS80_AV_HDMISOUND_H_
+#ifndef BMAPPLE3_AV_HDMISOUND_H_
+#define BMAPPLE3_AV_HDMISOUND_H_
 
 #include <circle/dmachannel.h>
 #include <circle/interrupt.h>

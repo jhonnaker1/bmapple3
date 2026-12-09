@@ -20,9 +20,9 @@
 # Modified for BMA800XL from BMC64's clean_all.sh: rewritten for BMA800XL:
 # also resets atari800, and --keep-sdcard.
 #
-# Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+# Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 #
-# Cleans everything: the kernel, the compiled SDLTRS library, the SD card
+# Cleans everything: the kernel, the compiled Apple III core library, the SD card
 # staging folder, and the third party builds inside circle-stdlib (which is
 # also reset to its pinned revision, undoing src/patches/).
 #
@@ -34,7 +34,7 @@
 
 if [ ! -f sdcard/config.txt ]
 then
-    echo "Must be run from the BMTRS80 root directory." >&2
+    echo "Must be run from the BMApple3 root directory." >&2
     exit 1
 fi
 

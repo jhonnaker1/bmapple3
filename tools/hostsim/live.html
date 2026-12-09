@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BMTRS80 Live</title>
+<title>BMApple3 Live</title>
 <style>
   :root {
     --bg: #101010;
@@ -84,7 +84,7 @@
 </style>
 </head>
 <body>
-<h1>BMTRS80 <span>live in the host simulator</span></h1>
+<h1>BMApple3 <span>live in the host simulator</span></h1>
 <div id="screen-wrap" tabindex="0">
   <canvas id="screen" width="640" height="240"></canvas>
   <div id="click">Click here to start (keyboard and sound)</div>
@@ -98,12 +98,12 @@
   <button id="sound">Sound: off</button>
 </div>
 <div id="status">Connecting...</div>
-<div id="help">Type straight into the screen once it has focus: Esc is Break, Home Clear, the arrows are the TRS-80's. F12 opens BMTRS80's menu (disks, programs, saved states, the model), F7 SDLTRS's. A gamepad is the joystick (A fire, X Space, Y Enter, Home menu).</div>
+<div id="help">Type straight into the screen once it has focus: the arrows, Escape, Tab and Return are the Apple III's, Caps Lock is ALPHA LOCK, the Alt keys are Open and Solid Apple, F11 is RESET (Ctrl+F11 CTRL-RESET). F12 opens BMApple3's menu (disks, slots, memory). A gamepad is the joystick (A and B its buttons, Home the menu).</div>
 
 <script>
 "use strict";
 
-// KeyboardEvent.code to USB HID usage, which BMTRS80 takes.
+// KeyboardEvent.code to USB HID usage, which BMApple3 takes.
 const USAGE = {
   Enter: 0x28, Escape: 0x29, Backspace: 0x2a, Tab: 0x2b, Space: 0x2c,
   Minus: 0x2d, Equal: 0x2e, BracketLeft: 0x2f, BracketRight: 0x30,

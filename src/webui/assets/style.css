@@ -20,13 +20,12 @@
  * Modified for BMA800XL from BMC64's src/webui/assets/style.css: the Atari
  * 400/800's colours in place of BMC64's.
  *
- * Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+ * Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
  *
-/* A TRS-80 theme: the Model 4's black, a green screen's phosphor for
-   what is chosen, Radio Shack's red, the Model I's silver and an amber
-   monitor's orange, as a colour bar. The colour names are the ones
-   the page has always used (the JS and HTML refer to them); they no longer
-   describe the colours. */
+/* An Apple III theme: black, the green of Apple's Monitor III for what is
+   chosen, and Apple's six-colour rainbow as the colour bar. The colour
+   names are the ones the page has always used (the JS and HTML refer to
+   them); they no longer describe the colours. */
 :root {
   color-scheme: dark;
   --bg: #0a0b0c;
@@ -42,8 +41,7 @@
   --key: #1d2124;
   --key-hi: #282d31;
   --key-edge: #050606;
-  /* A green screen's phosphor, Radio Shack's red, the Model I's silver,
-     an amber screen */
+  /* the Monitor III's green, and Apple's rainbow */
   --trs-cyan: #33ff66;
   --trs-blue: #8fa3b8;
   --trs-red: #e03a3e;
@@ -63,14 +61,15 @@
   --green: var(--trs-green);
   --amber: var(--trs-yellow);
   --red: var(--trs-red);
-  --stripe-1: var(--trs-red);
-  --stripe-2: var(--trs-yellow);
-  --stripe-3: var(--trs-green);
-  --stripe-4: var(--trs-blue);
+  --stripe-1: #61bb46;
+  --stripe-2: #fdb827;
+  --stripe-3: #f5821f;
+  --stripe-4: #e03a3e;
   /* The colour bar: some of the title screen's */
+  /* Apple's rainbow, green at the top to blue */
   --colour-bar: linear-gradient(90deg,
-    var(--trs-red) 0 16.6%, var(--trs-green) 16.6% 33.3%, var(--trs-yellow) 33.3% 50%,
-    var(--trs-magenta) 50% 66.6%, var(--trs-blue) 66.6% 83.3%, var(--trs-cyan) 83.3% 100%);
+    #61bb46 0 16.6%, #fdb827 16.6% 33.3%, #f5821f 33.3% 50%,
+    #e03a3e 50% 66.6%, #963d97 66.6% 83.3%, #009ddc 83.3% 100%);
   --grad: linear-gradient(180deg, var(--gold-hi), var(--gold-lo));
   --display: "Helvetica Neue", "Arial Black", "Arial Bold", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -602,7 +601,7 @@ body.modal-open { overflow: hidden; }
 
 /* ---------- name ---------- */
 
-/* BMTRS80's name as GEM shows a title: black letters on white, with the
+/* BMApple3's name as GEM shows a title: black letters on white, with the
    colour bar under it. */
 .sidebar-name, .welcome-text {
   font-family: var(--mono);

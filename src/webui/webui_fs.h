@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/webui_fs.h, unchanged.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Filesystem endpoints for the web UI: directory listing and download
 // (read-only) plus a single streamed upload path. All access is confined
@@ -56,7 +56,7 @@ void WebUiFsUpload(CSocket *socket, const char *query,
 
 // POST /api/fs/save?vol=SD&path=/settings.txt  <- the raw request body
 // replaces one of the editable config files (cmdline.txt, config.txt,
-// wpa_supplicant.conf, bmtrs80.cfg): up to 256 KB of
+// wpa_supplicant.conf, bmapple3.cfg): up to 256 KB of
 // text, no NUL bytes. Written to "<name>.part", with the previous version
 // kept as "<name>.bak". Arguments are as for WebUiFsUpload. GET /api/fs/list
 // marks the editable entries with "edit":true.

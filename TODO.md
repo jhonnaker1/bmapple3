@@ -1,0 +1,60 @@
+# BMApple3 to-do
+
+## 1. MAME features the user's setup uses (boot.txt)
+- [x] CFFA2 CompactFlash card (any slot, two drives, raw images or uncompressed MAME CHDs): BOS lists and starts the programs on `apple3.hd`, writes kept
+- [x] ThunderClock Plus (any slot; uPD1990AC with the Pi's time, setting ignored; unit-tested bit by bit; no software in the test set reads it yet, and BOS shows the same date with or without it on MAME too)
+- [x] Serial port (6551): serial=printer (printer/serial.txt), tcp:HOST:PORT, listen:PORT (ADTPro's Serial IP client connects; its Apple III client lists the server's folder in the sim)
+- [x] Serial: VSD boot disks vs ADTPro 2.1.0's virtual drive: the request reaches ADTPro ("read block 2") and its 522-byte answer comes back, but the driver overruns and asks again, exactly as on MAME (checked through a relay). Try ADTPro 2.0.3, which the user's MAME setup used
+- [x] Serial: receive a whole disk with ADTPro's Apple III client (test adtrecv: Business BASIC's disk into a blank .po in .D2, identical byte for byte; BMAPPLE3_ADTPRO=1)
+- [ ] Pi: host_tcp_accept() in src/network.cpp is untested on the Pi
+- [x] PCPI Applicard (any slot; Z80 = superzazu/z80, MIT, vendored in third_party/z80): `cpmboot.po` starts CP/M 2.2, DIR as on MAME (Z80 IRQ via CTC not emulated, as MAME)
+- [x] SOSHDBOOT ROM (`rom=soshdboot.bin`) with the CFFA2: with ALPHA LOCK up at power-on it finds the card (Cn01/03/05 = 20 00 03), reads block 0 into A000 and jumps there (traced in the sim); with it down it boots .D1 as usual. Not booted to SOS: the user's `apple3.hd` is a BOS disk (block 0 is MAME's label), not a SOS volume with Rob Justice's boot blocks. Needs such an image to finish
+- [x] Menu: choose a card for each slot (slots 1-4), saved in bmapple3.cfg (only the CFFA so far)
+- [x] Read MAME CHD hard disks directly: version 5 uncompressed (map, GDDD geometry), hunks added at the end on writes as MAME does; compressed / parent CHDs refused with the chdman command (tests hdchd, hdchd2, hdpacked; chdman reads back what was written)
+
+## 2. Emulation gaps
+- [x] Save states: ten slots (states/stateN.a3s), menu Save State / Load State, web UI loads .a3s; the whole machine incl. cards (Applicard Z80 + RAM, CFFA, ThunderClock), disk heads; disks by path (flushed first); the state's memory size and cards are put in (ROMs needed). Tests: state (save mid-boot and at BASIC), state1 (SOS boot carries on), state3 (program back), cpmstate (Applicard put in, CP/M carries on). Not tried on a Pi yet
+- [x] Mid-frame video mode changes: each visible line drawn as it starts (MAME's scanstart partial updates), unit test mid_frame; the Confidence video screens still identical to MAME (5 checked with tools/mameref)
+- [x] Test mode 2 (black-and-white 280-dot graphics) against MAME: the Confidence program's first video test is mode 2 (flags 8), identical pixel for pixel
+- [x] Clock chip interrupt: MM58167 status/control (10 Hz, second ... month, comparator) to the second 6522's CA1, as MAME wires it; counters are the host's, looked at each ms (tools/a3run/units.cpp). No software in the test set uses it
+- [x] 6522 timer 2 (one-shot; Sandman waits on it)
+- [x] 6522 shift register (data-sheet modes, 2 cycles or 2 T2 periods a bit, SR flag after 8)
+- [ ] Confidence program, Machine Configuration: everything passes as on MAME except the E 6522's "shift reg." (err here, OK on MAME). The program never writes SR or ACR; it polls the E VIA's IFR ~140k times: MAME's 6522 must set a flag mine doesn't (read MAME's via6522.cpp: SR in mode 0, CB1/CB2 handling)
+- [x] 6522 T2 pulse counting: PB6 of the second 6522 falls as each visible line starts (MAME's scanstart_cb), counted with ACR bit 5 (units.cpp)
+- [x] Diagnostics keyboard test: all keys tick off except '@' and SPACE, the same on MAME
+- [ ] CPU timing in 2 MHz mode with video on vs MAME: the diagnostics' DAC tone is 840 Hz here, 701 on MAME (20% fast), while its bell sounds match (144/162 Hz); slowing for whole visible lines fixes the DAC tone but breaks the bells (120/137 Hz). Copying MAME's driver-level switching literally (scanstart/scanend + update_memory) gives the same as now (144/162/849 Hz): MAME's slower DAC loop must come from its scheduler (set_unscaled_clock mid-timeslice, 1/60 s quantum), not the driver; MAME notes it can't emulate the real clock stretching, so real-hardware behaviour is unknown. Left as is. Sandman's demo is ~300 frames late too.
+- [x] Joystick: Sandman reads joystick port A (X and Y); the gamepad moves its player as the arrow keys do (test sandjoy). The chosen joystick now drives both ports A and B. Not compared with MAME (its analog inputs aren't scriptable easily; the code is a straight port). Apple's own joystick test is a factory 'final test' needing a loopback plug, not on the dealer menu
+- [x] Confidence and diagnostics disks: dealer diagnostics ROM and RAM (5V) tests pass; MAKE TEST DISKS works (as on MAME); DISK test passes (0 or 1 external drives, 0 errors, read/write); VIDEO passes, all its pages identical to MAME (bar the flashing line's phase); SOUND runs (see timing below); KEYBOARD runs (same as MAME); Confidence: Machine Configuration as on MAME but for one item (below); memory test passes (pass 2 at the same frame as MAME); disk tests: makes the external test diskette, Seek/Read/Write/Align pass on .D1/.D2 (same as MAME), disk switch detected (MAME's drive never shows the write-protect sensor change, so MAME waits there); all 10 video test screens identical to MAME (at RGB565)
+- [x] Disks written in formats a .dsk can't hold (the test disk, copy protection): saved as a .woz beside the .dsk, which the drive then uses
+
+## 3. Other MAME cards (lower priority)
+- [x] Apple II Mouse Card (68705 MCU written fresh from MAME's m6805; minimal 6821): its firmware's calls read the mouse moving and its button (units). No Apple III software found that uses it
+- [x] Focus Drive IDE: its firmware answers "no device" ($28) to every call, exactly as on MAME (units); no Apple III driver for it found
+- [x] CMS SCSI II (NCR5380 + SCSI hard disk from MAME's nscsi_hd): its firmware reads and writes blocks (units); on MAME its read call runs away on the Apple III. No SOS driver tried
+- [x] Mockingboard: two 6522s + two AY-3-8910s, mixed into the sound (units: tone, registers, timer IRQ). No Apple III Mockingboard software tried
+- [x] Titan /// Plus II: its startup disk's menus match MAME's pixel for pixel; //e emulation is a black screen, as on MAME (test titan). Cause (traced 2026-12-09, Pi 5 too): that disk is for the Titan /// Plus //e card; its //e firmware sets INTCXROM ($C007) and jumps to $C100, which neither card model has. MAME 0.289 still has only the Plus II. Apple's Apple II emulation disk boots DOS 3.3 with the card in slot 4 (sim).
+- [x] Microsoft SoftCard /// (Z80): CP/M 2.20 boots, DIR as on MAME, screens identical at 620 and 660 frames (test softcard)
+- [x] Grafex-32 (µPD7220 written fresh from MAME's upd7220): the picture of a command sequence (lines, arcs, rectangle, dots, graphics character, the four write modes) and RDAT/CURD identical to MAME's (units); F10 shows its screen. No software exists for it (MAME says so)
+- [x] On the Pi 5 (2026-12-09): Mockingboard, Grafex (F10), Titan menu and SoftCard /// CP/M with the CFFA hard disk, all at 100%
+- [ ] Focus Drive, CMS SCSI II and Mouse Card: tried only in the PC simulator
+
+## 4. Pi kernels
+- [x] Check out circle-stdlib (git --reference to BMTRS80's), build all five kernels; build_sdcard.sh passes; tests run on a 128K stack like a Circle core
+- [x] Hostsim slow-Pi check (2026-12-04, BMAPPLE3_SIM_WORK_US, Sandman with sound): 100% up to 16 ms of work a frame; 17 ms 97%, 20 ms 83% with the sound stretched but unbroken; 25 ms 66% and 35 ms 47% underrun constantly. Work per frame on an M3 Pro: 0.27 ms (SOS/BASIC), 0.40 ms with Mockingboard + Mouse + Grafex. Guess (not measured on those Pis): Pi 4 ~4 ms, Pi 3 / Zero 2 W ~8-10 ms, Pi 2 ~15 ms (close to the edge), Pi Zero / Zero W ~30 ms (about half speed, broken sound)
+- [x] Pi 5 8GB: runs at 100% (2026-12-01, after the 128K-stack fix); sound fixed to MAME's levels (user: works); disk saves retried every second (GSSquared return-value bug, fixed)
+- [ ] Pi 4
+
+## 5. Front end and docs
+- [x] Menu font: kept xtrs's TRS-80 character set, credited (licenses/sdltrs.txt, trimmed to SDLTRS's and xtrs's notices; THIRD_PARTY.md)
+- [x] roms/README.txt: apple3.rom, cffa20ee02.bin (a2cffa02.zip), thunderclock plus rom.bin (a2thunpl.zip), applicard-v9.bin (a2aplcrd.zip)
+- [x] licenses folder: MAME BSD-3, GSSquared GPL-3, superzazu z80 MIT
+- [x] THIRD_PARTY.md: MAME's driver, GSSquared, z80, the font, BMTRS80
+- [x] Docs rewritten for the Apple III: README, USER_GUIDE (with how close it is to MAME), INSTALLATION, BUILDING, SIMULATOR, UPDATING (following MAME, tools/mameref), PI4; live.sh sets up an Apple III card; TRS-80 leftovers in comments gone
+- [x] build_sdcard.sh and check_release_files.sh: Apple III folders, licences (MAME BSD-3, GSSquared GPL-3), no Apple ROMs or SOS disks
+- [x] Web UI: remove the .t8c mention; start .dsk/.po/.woz files
+- [x] Web UI theme for the Apple III (Apple rainbow colour bar)
+- [x] CHANGELOG and VERSION for 0.1.0, Tested section (Pi 5)
+
+## 6. Release (only when the user asks)
+- [ ] Delete the inherited tag v0.1.0
+- [ ] Commit, create jhonnaker1/bmapple3, CI green, release 0.1.0 with an honest Tested section

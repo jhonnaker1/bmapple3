@@ -1,15 +1,13 @@
 /*
- * menu.c - the BMTRS80 menu.
+ * menu.c - the BMApple3 menu.
  *
- * F12, a gamepad's Home button or Select+Start open it. The TRS-80's
- * disks, programs and cassettes, saved states, the model and the joystick,
- * and BMTRS80's own settings (video, sound, network, power), kept in
- * bmtrs80.cfg. SDLTRS's own settings (its menu, F7, which this one opens
- * too) are kept in bmtrs80.t8c.
+ * F12, a gamepad's Home button or Select+Start open it. The Apple III's
+ * disks, saved states, memory and joystick, and BMApple3's own settings (video, sound,
+ * network, power), kept in bmapple3.cfg.
  *
  * From BMCoco's, BMApple2's and BMAtariST's menu.c.
  *
- * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
+ * This file is part of BMApple3, a bare metal Apple III emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -22,11 +20,11 @@
 #include <time.h>
 
 #include "../host.h"
-#include "bmtrs80.h"
+#include "bmapple3.h"
 #include "osd.h"
 
-#ifndef BMTRS80_VERSION
-#define BMTRS80_VERSION "dev"
+#ifndef BMAPPLE3_VERSION
+#define BMAPPLE3_VERSION "dev"
 #endif
 
 #define WPA_CONFIG "wpa_supplicant.conf"
@@ -36,14 +34,14 @@ static int reboot_needed;
 
 /* Where the file browser was last for each kind of file ("" until it's
    first used). */
-static char disk_dir[256], prog_dir[256], cas_dir[256];
+static char disk_dir[256];
 
 /* ---- Settings ---------------------------------------------------------- */
 
 static void save_setting(const char *name, const char *value)
 {
 	if (!host_option_set(name, value) || !host_options_save())
-		osd_message("Cannot save bmtrs80.cfg", TRUE);
+		osd_message("Cannot save bmapple3.cfg", TRUE);
 }
 
 static void save_setting_int(const char *name, int value)
@@ -55,7 +53,7 @@ static void save_setting_int(const char *name, int value)
 
 static int setting_on(const char *name, int default_value)
 {
-	return bmtrs80_setting_on(name, default_value);
+	return bmapple3_setting_on(name, default_value);
 }
 
 static unsigned check(int on)
@@ -65,8 +63,8 @@ static unsigned check(int on)
 
 static void power(int off)
 {
-	bmtrs80_request_power(off);
-	bmtrs80_idle();
+	bmapple3_request_power(off);
+	bmapple3_idle();
 }
 
 static const char *base_name(const char *path)
@@ -81,41 +79,53 @@ static int browse(const char *title, char *dir_state, size_t dir_size, const cha
                   const char *const exts[], char *path, size_t size)
 {
 	if (dir_state[0] == '\0')
-		bmtrs80_card_path(dir_state, dir_size, dir, "");
+		bmapple3_card_path(dir_state, dir_size, dir, "");
 	return osd_browse(title, dir_state, dir_size, exts, path, size);
 }
 
 /* ---- Disks ----------------------------------------------------------------- */
 
-/* SDLTRS's floppy images: JV1, JV3 and DMK, whatever they are called. */
-static const char *const disk_exts[] = {"dsk", "dmk", "jv1", "jv3", "dsk", NULL};
+/* 140K disk images: DOS order (.dsk, .do), ProDOS order (.po), and
+   bit-stream (.woz) or nibble (.nib) images. */
+static const char *const disk_exts[] = {"dsk", "do", "po", "woz", "nib", NULL};
 
-static void drive_menu(int drive)
+/* Hard disk images for the CFFA card: raw images of 512-byte sectors. */
+static const char *const hd_exts[] = {"hdv", "po", "img", "hd", "chd", NULL};
+static char hd_dir[256];
+
+static const char *const hd_names[BMAPPLE3_HARD_DISKS] = {"Hard Disk 1", "Hard Disk 2"};
+
+static void hard_disk_menu(int unit)
 {
-	enum { D_INSERT, D_EJECT };
+	enum { H_INSERT, H_EJECT };
 	int sel = 1;
 	for (;;) {
-		char title[32];
-		const char *name = bmtrs80_disk(drive);
+		const char *name = bmapple3_hard_disk(unit);
 		struct osd_item items[] = {
-			{"Disk", name[0] ? base_name(name) : "(empty)", OSD_ITEM_LABEL, -1},
-			{"Insert a Disk...", NULL, OSD_ITEM_SUBMENU, D_INSERT},
-			{"Eject", NULL, 0, D_EJECT},
+			{"Image", name[0] ? base_name(name) : "(none)", OSD_ITEM_LABEL, -1},
+			{"Choose an Image...", NULL, OSD_ITEM_SUBMENU, H_INSERT},
+			{"Take It Out", NULL, 0, H_EJECT},
+			{"", NULL, OSD_ITEM_LABEL, -1},
+			{"A raw image of 512-byte sectors, or", NULL, OSD_ITEM_LABEL, -1},
+			{"MAME's .chd if it isn't compressed. A", NULL, OSD_ITEM_LABEL, -1},
+			{"change starts the Apple III afresh.", NULL, OSD_ITEM_LABEL, -1},
 		};
 		char path[512];
-		int chosen;
-		snprintf(title, sizeof title, "Disk Drive :%d", drive);
-		chosen = osd_menu(title, items, sizeof items / sizeof items[0], &sel);
+		int chosen = osd_menu(hd_names[unit], items, sizeof items / sizeof items[0], &sel);
 		switch (chosen) {
-		case D_INSERT:
-			if (!browse("Insert a Disk", disk_dir, sizeof disk_dir, "disks", disk_exts, path,
+		case H_INSERT:
+			if (!browse("Choose a Hard Disk", hd_dir, sizeof hd_dir, "harddisks", hd_exts, path,
 			            sizeof path))
 				break;
-			if (bmtrs80_set_disk(drive, path) != 0)
-				osd_message("Cannot use that disk image.", TRUE);
+			if (bmapple3_set_hard_disk(unit, path) != 0) {
+				if (bmapple3_card_problem()[0])
+					osd_message(bmapple3_card_problem(), TRUE);
+				else
+					osd_message("Cannot use that image: is it a raw one?", TRUE);
+			}
 			return;
-		case D_EJECT:
-			bmtrs80_set_disk(drive, NULL);
+		case H_EJECT:
+			bmapple3_set_hard_disk(unit, NULL);
 			return;
 		default:
 			return;
@@ -125,47 +135,85 @@ static void drive_menu(int drive)
 	}
 }
 
-/* Returns TRUE if the TRS-80 was started again (the menu then closes). */
+static const char *const drive_names[BMAPPLE3_DRIVES] = {
+	"Built-in Drive .D1", "Drive .D2", "Drive .D3", "Drive .D4"
+};
+
+static void drive_menu(int drive)
+{
+	enum { D_INSERT, D_EJECT };
+	int sel = 1;
+	for (;;) {
+		const char *name = bmapple3_disk(drive);
+		struct osd_item items[] = {
+			{"Disk", name[0] ? base_name(name) : "(empty)", OSD_ITEM_LABEL, -1},
+			{"Insert a Disk...", NULL, OSD_ITEM_SUBMENU, D_INSERT},
+			{"Eject", NULL, 0, D_EJECT},
+		};
+		char path[512];
+		int chosen = osd_menu(drive_names[drive], items, sizeof items / sizeof items[0], &sel);
+		switch (chosen) {
+		case D_INSERT:
+			if (!browse("Insert a Disk", disk_dir, sizeof disk_dir, "disks", disk_exts, path,
+			            sizeof path))
+				break;
+			if (bmapple3_set_disk(drive, path) != 0)
+				osd_message("Cannot use that disk image.", TRUE);
+			return;
+		case D_EJECT:
+			bmapple3_set_disk(drive, NULL);
+			return;
+		default:
+			return;
+		}
+		if (osd_closing())
+			return;
+	}
+}
+
+/* Returns TRUE if the Apple III was started again (the menu then closes). */
 static int disks_menu(void)
 {
-	enum { D_BASIC = 10, D_AUTO_DOS };
+	enum { D_BOOT = 10, D_PROTECT, D_HD };
 	int sel = 0;
 	for (;;) {
-		static const char *const labels[BMTRS80_DRIVES] = {"Drive :0", "Drive :1", "Drive :2",
-		                                                   "Drive :3"};
 		int i, n = 0, chosen;
-		struct osd_item items[12];
-		for (i = 0; i < BMTRS80_DRIVES; i++) {
-			const char *d = bmtrs80_disk(i);
-			items[n++] = (struct osd_item){labels[i], d[0] ? base_name(d) : "(empty)",
+		struct osd_item items[16];
+		for (i = 0; i < BMAPPLE3_DRIVES; i++) {
+			const char *d = bmapple3_disk(i);
+			items[n++] = (struct osd_item){drive_names[i], d[0] ? base_name(d) : "(empty)",
 			                               OSD_ITEM_SUBMENU, i};
 		}
-		items[n++] = (struct osd_item){"Start in BASIC (no disk)", NULL, 0, D_BASIC};
-		items[n++] = (struct osd_item){"Put the Model's DOS in Drive :0", NULL,
-		                               check(bmtrs80_auto_dos()), D_AUTO_DOS};
+		for (i = 0; i < BMAPPLE3_HARD_DISKS; i++) {
+			const char *d = bmapple3_hard_disk(i);
+			items[n++] = (struct osd_item){hd_names[i], d[0] ? base_name(d) : "(none)",
+			                               OSD_ITEM_SUBMENU, D_HD + i};
+		}
+		items[n++] = (struct osd_item){"Start from the Disk in .D1", NULL, 0, D_BOOT};
+		items[n++] = (struct osd_item){"Write-Protect Disks Put In", NULL,
+		                               check(bmapple3_write_protect()), D_PROTECT};
 		items[n++] = (struct osd_item){"", NULL, OSD_ITEM_LABEL, -1};
-		items[n++] = (struct osd_item){"The TRS-80 starts from the disk in", NULL,
+		items[n++] = (struct osd_item){"The Apple III starts SOS from the disk", NULL,
 		                               OSD_ITEM_LABEL, -1};
-		items[n++] = (struct osd_item){"drive :0: its DOS (LDOS or LS-DOS)", NULL,
+		items[n++] = (struct osd_item){"in its built-in drive, .D1. Disks are", NULL,
 		                               OSD_ITEM_LABEL, -1};
-		items[n++] = (struct osd_item){"when it's empty, unless that's off.", NULL,
-		                               OSD_ITEM_LABEL, -1};
-		items[n++] = (struct osd_item){"Hard disks are in SDLTRS's menu (F7).", NULL,
+		items[n++] = (struct osd_item){"140K images in the card's disks folder.", NULL,
 		                               OSD_ITEM_LABEL, -1};
 		chosen = osd_menu("Disks", items, n, &sel);
 		if (chosen < 0)
 			return FALSE;
-		if (chosen == D_BASIC) {
-			if (bmtrs80_model() == 5) {
-				osd_message("The Model 4P has no BASIC in ROM: it starts only from a disk.",
-				            TRUE);
-				continue;
-			}
-			bmtrs80_start_basic();
+		if (chosen == D_BOOT) {
+			bmapple3_reset(TRUE);
 			return TRUE;
 		}
-		if (chosen == D_AUTO_DOS) {
-			bmtrs80_set_auto_dos(!bmtrs80_auto_dos());
+		if (chosen == D_PROTECT) {
+			bmapple3_set_write_protect(!bmapple3_write_protect());
+			continue;
+		}
+		if (chosen >= D_HD) {
+			hard_disk_menu(chosen - D_HD);
+			if (osd_closing())
+				return FALSE;
 			continue;
 		}
 		drive_menu(chosen);
@@ -174,124 +222,106 @@ static int disks_menu(void)
 	}
 }
 
-/* ---- Programs and cassettes ------------------------------------------------ */
-
-static const char *const cmd_exts[] = {"cmd", NULL};
-static const char *const cas_exts[] = {"cas", "cpt", "wav", NULL};
-
-/* Returns TRUE if a program was started (the menu then closes). */
-static int programs_menu(void)
-{
-	enum { P_CMD, P_CAS, P_CAS_OUT };
-	int sel = 0;
-	for (;;) {
-		struct osd_item items[] = {
-			{"Run a Program (.cmd)...", NULL, OSD_ITEM_SUBMENU, P_CMD},
-			{"Insert a Cassette...", NULL, OSD_ITEM_SUBMENU, P_CAS},
-			{"Take the Cassette Out", NULL, 0, P_CAS_OUT},
-			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"A .cmd program is loaded into memory", NULL, OSD_ITEM_LABEL, -1},
-			{"and run, without a disk. A cassette", NULL, OSD_ITEM_LABEL, -1},
-			{"(.cas, .cpt or .wav) is read when the", NULL, OSD_ITEM_LABEL, -1},
-			{"TRS-80 loads from tape (CLOAD).", NULL, OSD_ITEM_LABEL, -1},
-		};
-		char path[512];
-		int chosen = osd_menu("Programs and Cassettes", items, sizeof items / sizeof items[0],
-		                      &sel);
-		switch (chosen) {
-		case P_CMD:
-			if (!browse("Run a Program", prog_dir, sizeof prog_dir, "programs", cmd_exts, path,
-			            sizeof path))
-				break;
-			if (bmtrs80_run_cmd(path) != 0) {
-				osd_message("That isn't a TRS-80 program.", TRUE);
-				break;
-			}
-			return TRUE;
-		case P_CAS:
-			if (!browse("Insert a Cassette", cas_dir, sizeof cas_dir, "cassettes", cas_exts,
-			            path, sizeof path))
-				break;
-			if (bmtrs80_set_cassette(path) != 0)
-				osd_message("Cannot use that cassette.", TRUE);
-			else
-				osd_notify("The cassette is in");
-			return FALSE;
-		case P_CAS_OUT:
-			bmtrs80_set_cassette(NULL);
-			return FALSE;
-		default:
-			return FALSE;
-		}
-		if (osd_closing())
-			return FALSE;
-	}
-}
-
 /* ---- Machine ------------------------------------------------------------------ */
 
-static const int models[] = {1, 3, 4, 5};
-#define MODELS 4
-
-/* Returns TRUE if the TRS-80 started again. */
+/* Returns TRUE if the Apple III started again. */
 static int machine_menu(void)
 {
-	enum { M_MODEL, M_TURBO, M_SDLTRS, M_SAVE };
+	enum { M_RAM, M_TURBO, M_ALPHA, M_SERIAL, M_SLOT = 10 };
 	int sel = 0, restarted = FALSE;
 	for (;;) {
-		char rom[48];
-		int m = bmtrs80_model();
+		static const char *const rams[] = {"128K", "256K", "512K", NULL};
+		static const int kbs[] = {128, 256, 512};
+		char ram[16], serial_text[48];
 		struct osd_item items[] = {
-			{"Model", bmtrs80_model_name(m), OSD_ITEM_SUBMENU, M_MODEL},
-			{"ROM", rom, OSD_ITEM_LABEL, -1},
-			{"Turbo (as fast as it goes)", NULL, check(bmtrs80_turbo()), M_TURBO},
-			{"More Settings (SDLTRS, F7)", NULL, OSD_ITEM_SUBMENU, M_SDLTRS},
-			{"Keep These Settings", NULL, 0, M_SAVE},
+			{"Memory", ram, OSD_ITEM_SUBMENU, M_RAM},
+			{"Slot 1", bmapple3_card_title(bmapple3_slot_card(1)), OSD_ITEM_SUBMENU, M_SLOT + 1},
+			{"Slot 2", bmapple3_card_title(bmapple3_slot_card(2)), OSD_ITEM_SUBMENU, M_SLOT + 2},
+			{"Slot 3", bmapple3_card_title(bmapple3_slot_card(3)), OSD_ITEM_SUBMENU, M_SLOT + 3},
+			{"Slot 4", bmapple3_card_title(bmapple3_slot_card(4)), OSD_ITEM_SUBMENU, M_SLOT + 4},
+			{"Serial Port", serial_text, OSD_ITEM_SUBMENU, M_SERIAL},
+			{"Boot ROM", bmapple3_rom_name(), OSD_ITEM_LABEL, -1},
+			{"Alpha Lock (Caps Lock)", NULL, check(bmapple3_alpha_lock()), M_ALPHA},
+			{"Turbo (as fast as it goes)", NULL, check(bmapple3_turbo()), M_TURBO},
 			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"A new model starts afresh. The ROMs", NULL, OSD_ITEM_LABEL, -1},
-			{"are in the card's roms folder", NULL, OSD_ITEM_LABEL, -1},
-			{"(roms/README.txt); the Model 4P has", NULL, OSD_ITEM_LABEL, -1},
-			{"a free one of its own. SDLTRS's menu", NULL, OSD_ITEM_LABEL, -1},
-			{"has the memory, the clones, hard disks", NULL, OSD_ITEM_LABEL, -1},
-			{"and the rest; Keep These Settings", NULL, OSD_ITEM_LABEL, -1},
-			{"saves them all in bmtrs80.t8c.", NULL, OSD_ITEM_LABEL, -1},
+			{"A change of memory or card starts the", NULL, OSD_ITEM_LABEL, -1},
+			{"Apple III afresh. Cards' ROMs are in", NULL, OSD_ITEM_LABEL, -1},
+			{"the roms folder (see roms/README.txt).", NULL, OSD_ITEM_LABEL, -1},
+			{"The boot ROM is roms/apple3.rom.", NULL, OSD_ITEM_LABEL, -1},
 		};
-		const char *names[MODELS + 1];
-		int chosen, i, current = 0;
-		if (bmtrs80_have_rom(m))
-			snprintf(rom, sizeof rom, "%s", base_name(bmtrs80_rom_path(m)));
-		else
-			snprintf(rom, sizeof rom, m == 5 ? "Free boot ROM (SDLTRS)" : "(none: see README)");
+		int chosen, i, current = 1;
+		const char *serial = bmapple3_serial_setting();
+		snprintf(ram, sizeof ram, "%dK", bmapple3_ram());
+		snprintf(serial_text, sizeof serial_text, "%s",
+		         strncmp(serial, "listen:", 7) == 0 ? serial
+		         : strncmp(serial, "tcp:", 4) == 0 ? serial + 4
+		         : strcmp(serial, "printer") == 0 ? "Printer (file)" : "None");
 		chosen = osd_menu("Machine", items, sizeof items / sizeof items[0], &sel);
 		switch (chosen) {
-		case M_MODEL:
-			for (i = 0; i < MODELS; i++) {
-				names[i] = bmtrs80_model_name(models[i]);
-				if (models[i] == m)
+		case M_RAM:
+			for (i = 0; i < 3; i++)
+				if (kbs[i] == bmapple3_ram())
 					current = i;
-			}
-			names[MODELS] = NULL;
-			i = osd_choose("Model", names, current);
-			if (i >= 0 && models[i] != m) {
-				bmtrs80_set_model(models[i]);
-				bmtrs80_save_sdltrs_settings();
+			i = osd_choose("Memory", rams, current);
+			if (i >= 0 && kbs[i] != bmapple3_ram()) {
+				bmapple3_set_ram(kbs[i]);
 				restarted = TRUE;
 			}
 			break;
 		case M_TURBO:
-			bmtrs80_set_turbo(!bmtrs80_turbo());
+			bmapple3_set_turbo(!bmapple3_turbo());
 			break;
-		case M_SDLTRS:
-			osd_close();
-			bmtrs80_sdltrs_menu();
-			osd_open();
+		case M_ALPHA:
+			bmapple3_set_alpha_lock(!bmapple3_alpha_lock());
 			break;
-		case M_SAVE:
-			if (bmtrs80_save_sdltrs_settings() == 0)
-				osd_notify("Settings kept in bmtrs80.t8c");
-			else
-				osd_message("Cannot write bmtrs80.t8c", TRUE);
+		case M_SERIAL: {
+			static const char *const kinds[] = {
+				"None", "Printer (printer/serial.txt)", "Network: Connect to...",
+				"Network: Wait on a Port (ADTPro)...", NULL
+			};
+			int k = strncmp(serial, "listen:", 7) == 0 ? 3 : strncmp(serial, "tcp:", 4) == 0 ? 2
+			        : strcmp(serial, "printer") == 0 ? 1 : 0;
+			i = osd_choose("Serial Port", kinds, k);
+			if (i == 0) {
+				bmapple3_set_serial("none");
+			} else if (i == 1) {
+				bmapple3_set_serial("printer");
+			} else if (i == 2) {
+				char where[120];
+				snprintf(where, sizeof where, "%s",
+				         strncmp(serial, "tcp:", 4) == 0 ? serial + 4 : "192.168.1.10:1977");
+				if (osd_edit("Server (host:port)", where, sizeof where, FALSE) && where[0]) {
+					char value[128];
+					snprintf(value, sizeof value, "tcp:%s", where);
+					bmapple3_set_serial(value);
+				}
+			} else if (i == 3) {
+				char port[16];
+				snprintf(port, sizeof port, "%s",
+				         strncmp(serial, "listen:", 7) == 0 ? serial + 7 : "1977");
+				if (osd_edit("Port", port, sizeof port, FALSE) && atoi(port) > 0) {
+					char value[32];
+					snprintf(value, sizeof value, "listen:%d", atoi(port));
+					bmapple3_set_serial(value);
+				}
+			}
 			break;
+		}
+		case M_SLOT + 1: case M_SLOT + 2: case M_SLOT + 3: case M_SLOT + 4: {
+			const char *cards[BMAPPLE3_CARDS + 1];
+			int slot = chosen - M_SLOT;
+			for (i = 0; i < BMAPPLE3_CARDS; i++)
+				cards[i] = bmapple3_card_title(i);
+			cards[BMAPPLE3_CARDS] = NULL;
+			i = osd_choose("Card", cards, bmapple3_slot_card(slot));
+			if (i >= 0 && i != bmapple3_slot_card(slot)) {
+				bmapple3_set_slot_card(slot, i);
+				if (bmapple3_card_problem()[0])
+					osd_message(bmapple3_card_problem(), TRUE);
+				restarted = TRUE;
+			}
+			break;
+		}
 		default:
 			return restarted;
 		}
@@ -308,23 +338,22 @@ static void joystick_menu(void)
 	for (;;) {
 		const char *names[JOY_SOURCES + 1];
 		struct osd_item items[] = {
-			{"Joystick", bmtrs80_joystick_source_name(bmtrs80_joystick_source()),
+			{"Joystick", bmapple3_joystick_source_name(bmapple3_joystick_source()),
 			 OSD_ITEM_SUBMENU, 0},
 			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"The TRS-80's joystick (an Alpha", NULL, OSD_ITEM_LABEL, -1},
-			{"Products one). Gamepads: A or B fires,", NULL, OSD_ITEM_LABEL, -1},
-			{"X is Space, Y and Start are Enter. The", NULL, OSD_ITEM_LABEL, -1},
-			{"numeric keypad moves it too (0 fires).", NULL, OSD_ITEM_LABEL, -1},
+			{"The Apple III's joysticks (ports A and", NULL, OSD_ITEM_LABEL, -1},
+			{"B both): a gamepad's left stick or", NULL, OSD_ITEM_LABEL, -1},
+			{"d-pad; A and B are its two buttons.", NULL, OSD_ITEM_LABEL, -1},
 		};
 		int chosen = osd_menu("Joystick", items, sizeof items / sizeof items[0], &sel), i;
 		if (chosen < 0)
 			return;
 		for (i = 0; i < JOY_SOURCES; i++)
-			names[i] = bmtrs80_joystick_source_name(i);
+			names[i] = bmapple3_joystick_source_name(i);
 		names[JOY_SOURCES] = NULL;
-		i = osd_choose("Joystick", names, bmtrs80_joystick_source());
+		i = osd_choose("Joystick", names, bmapple3_joystick_source());
 		if (i >= 0)
-			bmtrs80_set_joystick_source(i);
+			bmapple3_set_joystick_source(i);
 		if (osd_closing())
 			return;
 	}
@@ -360,7 +389,7 @@ static void choose_screen_size(void)
 		return;
 	snprintf(text, sizeof text, "%d.%02d", sizes[i] / 100, sizes[i] % 100);
 	save_setting("scale", text);
-	bmtrs80_video_settings_changed();
+	bmapple3_video_settings_changed();
 }
 
 static void video_menu(void)
@@ -384,12 +413,11 @@ static void video_menu(void)
 			{"CRT Effect (reboot)", NULL, check(setting_on("crt_shader", FALSE)), V_SHADER},
 			{"CRT Curvature (reboot)", NULL, check(setting_on("crt_curvature", FALSE)), V_CURVATURE},
 			{"Smooth Scaling (reboot)", NULL, check(setting_on("smooth", FALSE)), V_SMOOTH},
-			{"Show Disk Lights", NULL, check(bmtrs80_disk_activity()), V_ACTIVITY},
-			{"Monitor", bmtrs80_palette_name(bmtrs80_palette()), OSD_ITEM_SUBMENU, V_PALETTE},
+			{"Show Disk Lights", NULL, check(bmapple3_disk_activity()), V_ACTIVITY},
+			{"Monitor", bmapple3_palette_name(bmapple3_palette()), OSD_ITEM_SUBMENU, V_PALETTE},
 			{"", NULL, OSD_ITEM_LABEL, -1},
 			{"If your TV cuts off the edges, make", NULL, OSD_ITEM_LABEL, -1},
-			{"the Screen Size smaller. SDLTRS's menu", NULL, OSD_ITEM_LABEL, -1},
-			{"(F7) has its colours and characters.", NULL, OSD_ITEM_LABEL, -1},
+			{"the Screen Size smaller.", NULL, OSD_ITEM_LABEL, -1},
 		};
 		int chosen, i;
 		n_items = sizeof(items) / sizeof(items[0]);
@@ -405,24 +433,24 @@ static void video_menu(void)
 			choose_screen_size();
 			break;
 		case V_PALETTE: {
-			const char *names[BMTRS80_PALETTES + 1];
-			for (k = 0; k < BMTRS80_PALETTES; k++)
-				names[k] = bmtrs80_palette_name(k);
-			names[BMTRS80_PALETTES] = NULL;
-			i = osd_choose("Monitor", names, bmtrs80_palette());
+			const char *names[BMAPPLE3_PALETTES + 1];
+			for (k = 0; k < BMAPPLE3_PALETTES; k++)
+				names[k] = bmapple3_palette_name(k);
+			names[BMAPPLE3_PALETTES] = NULL;
+			i = osd_choose("Monitor", names, bmapple3_palette());
 			if (i >= 0)
-				bmtrs80_set_palette(i);
+				bmapple3_set_palette(i);
 			break;
 		}
 		case V_ACTIVITY:
-			save_setting("disk_activity", bmtrs80_disk_activity() ? "0" : "1");
-			bmtrs80_set_disk_activity(!bmtrs80_disk_activity());
+			save_setting("disk_activity", bmapple3_disk_activity() ? "0" : "1");
+			bmapple3_set_disk_activity(!bmapple3_disk_activity());
 			break;
 		case V_RESOLUTION:
 			i = osd_choose("Resolution", resolution_names, res_index);
 			if (i >= 0 && i != res_index) {
 				save_setting("resolution", resolutions[i]);
-				bmtrs80_display_mode_changed();
+				bmapple3_display_mode_changed();
 			}
 			break;
 		case V_CURVATURE:
@@ -464,15 +492,15 @@ static void sound_menu(void)
 			{"Output (reboot)", output_names[out_index], OSD_ITEM_SUBMENU, S_OUTPUT},
 		};
 		int chosen, i;
-		if (bmtrs80_volume() == 0)
+		if (bmapple3_volume() == 0)
 			snprintf(volume, sizeof volume, "Off");
 		else
-			snprintf(volume, sizeof volume, "%d%%", bmtrs80_volume());
+			snprintf(volume, sizeof volume, "%d%%", bmapple3_volume());
 		chosen = osd_menu("Sound", items, sizeof(items) / sizeof(items[0]), &sel);
 		if (chosen == S_VOLUME) {
-			i = osd_choose("Volume", volumes, (100 - bmtrs80_volume() + 5) / 10);
+			i = osd_choose("Volume", volumes, (100 - bmapple3_volume() + 5) / 10);
 			if (i >= 0)
-				bmtrs80_set_volume(100 - i * 10);
+				bmapple3_set_volume(100 - i * 10);
 			continue;
 		}
 		if (chosen != S_OUTPUT)
@@ -491,7 +519,7 @@ static char wifi_ssid[33], wifi_psk[64], wifi_country[3];
 
 static void wpa_path(char *path, size_t size)
 {
-	const char *root = bmtrs80_sd_root();
+	const char *root = bmapple3_sd_root();
 	size_t len = strlen(root);
 	snprintf(path, size, "%s%s%s", root, len > 0 && root[len - 1] == '/' ? "" : "/", WPA_CONFIG);
 }
@@ -716,8 +744,6 @@ static void network_menu(void)
 
 /* ---- Saved states --------------------------------------------------------- */
 
-/* Ten slots, states/state0.t8s to state9.t8s on the card: SDLTRS's state
-   files (the whole TRS-80, with the names of the disks in its drives). */
 #define STATE_SLOTS 10
 
 /* "Slot 2: 2026-10-20 19:31", or "Slot 2: (empty)". */
@@ -725,8 +751,8 @@ static void state_label(int slot, char *text, size_t size)
 {
 	char path[256], name[24];
 	struct stat st;
-	snprintf(name, sizeof name, "state%d.t8s", slot);
-	bmtrs80_card_path(path, sizeof path, "states", name);
+	snprintf(name, sizeof name, "state%d.a3s", slot);
+	bmapple3_card_path(path, sizeof path, "states", name);
 	if (stat(path, &st) == 0) {
 		struct tm *t = localtime(&st.st_mtime);
 		if (t != NULL)
@@ -744,7 +770,7 @@ static int states_menu(int load)
 {
 	char labels[STATE_SLOTS][48];
 	const char *choices[STATE_SLOTS + 1];
-	int i;
+	int i, rc;
 	for (i = 0; i < STATE_SLOTS; i++) {
 		state_label(i, labels[i], sizeof labels[i]);
 		choices[i] = labels[i];
@@ -754,17 +780,23 @@ static int states_menu(int load)
 	if (i < 0)
 		return FALSE;
 	if (load) {
-		if (!bmtrs80_state_exists(i)) {
+		if (!bmapple3_state_exists(i)) {
 			osd_message("That slot is empty.", TRUE);
 			return FALSE;
 		}
-		if (bmtrs80_load_state(i) != 0) {
-			osd_message("That state can't be loaded.", TRUE);
+		rc = bmapple3_load_state(i);
+		if (rc == -2) {
+			osd_message("That state is damaged: the Apple III starts afresh.", TRUE);
+			return TRUE;
+		}
+		if (rc != 0) {
+			osd_message("That state can't be loaded (from another version of "
+			            "BMApple3, or a card's ROM is missing).", TRUE);
 			return FALSE;
 		}
 		return TRUE;
 	}
-	if (bmtrs80_save_state(i) != 0)
+	if (bmapple3_save_state(i) != 0)
 		osd_message("Cannot save the state on the SD card.", TRUE);
 	else
 		osd_notify("State saved");
@@ -780,19 +812,20 @@ static void about(void)
 	host_display_size(&w, &h);
 	host_network_status(status, sizeof(status));
 	snprintf(text, sizeof(text),
-	         "BMTRS80 " BMTRS80_VERSION "\n"
-	         "Bare metal TRS-80 emulator for the Raspberry Pi.\n\n"
-	         "Emulation: SDLTRS (BSD), by Jens Guenther, Mark Grebe,\n"
-	         "Tim Mann and others, from xtrs.\n"
-	         "Based on BMTI994A, BMAtariST, BMApple2, BMCoco, BMA800XL\n"
-	         "and BMC64.\n\n"
+	         "BMApple3 " BMAPPLE3_VERSION "\n"
+	         "Bare metal Apple III emulator for the Raspberry Pi.\n\n"
+	         "Emulation: MAME's Apple /// driver (BSD), by Nathan\n"
+	         "Woods and R. Belmont; GSSquared's 6502 and disk code\n"
+	         "(GPL), by Jawaid Bazyar.\n"
+	         "Based on BMTRS80, BMTI994A, BMAtariST, BMApple2,\n"
+	         "BMCoco, BMA800XL and BMC64.\n\n"
 	         "Machine: %s\n"
 	         "Speed: %d%% of the real machine's\n"
 	         "Display: %dx%d %.2f Hz\n"
 	         "Network: %s",
-	         bmtrs80_machine_text(), bmtrs80_speed_percent(), w, h, bmtrs80_refresh_rate(),
+	         bmapple3_machine_text(), bmapple3_speed_percent(), w, h, bmapple3_refresh_rate(),
 	         status);
-	osd_info("About BMTRS80", text);
+	osd_info("About BMApple3", text);
 }
 
 static void offer_reboot(void)
@@ -803,27 +836,25 @@ static void offer_reboot(void)
 
 /* ---- Main menu ---------------------------------------------------------------- */
 
-void bmtrs80_menu(void)
+void bmapple3_menu(void)
 {
-	enum { M_DISKS, M_PROGRAMS, M_SAVE, M_LOAD, M_RESET, M_POWER_CYCLE, M_MACHINE,
-	       M_SDLTRS, M_JOYSTICK, M_VIDEO, M_SOUND, M_NETWORK, M_ABOUT, M_REBOOT, M_OFF };
+	enum { M_DISKS, M_RESET, M_POWER_CYCLE, M_SAVE, M_LOAD, M_MACHINE, M_JOYSTICK, M_VIDEO,
+	       M_SOUND, M_NETWORK, M_ABOUT, M_REBOOT, M_OFF };
 	static int sel = 0;
 	char title[48], speed[48];
 
-	snprintf(title, sizeof(title), "BMTRS80 %s", BMTRS80_VERSION);
+	snprintf(title, sizeof(title), "BMApple3 %s", BMAPPLE3_VERSION);
 	reboot_needed = FALSE;
 	osd_open();
 	for (;;) {
 		struct osd_item items[] = {
 			{"Disks", NULL, OSD_ITEM_SUBMENU, M_DISKS},
-			{"Programs and Cassettes", NULL, OSD_ITEM_SUBMENU, M_PROGRAMS},
+			{"Reset (CTRL-RESET)", NULL, 0, M_RESET},
+			{"Switch the Apple III Off and On", NULL, 0, M_POWER_CYCLE},
 			{"Save State", NULL, OSD_ITEM_SUBMENU, M_SAVE},
 			{"Load State", NULL, OSD_ITEM_SUBMENU, M_LOAD},
-			{"Reset (the reset button)", NULL, 0, M_RESET},
-			{"Switch the TRS-80 Off and On", NULL, 0, M_POWER_CYCLE},
 			{"", NULL, OSD_ITEM_LABEL, -1},
-			{"Machine", bmtrs80_machine_text(), OSD_ITEM_SUBMENU, M_MACHINE},
-			{"SDLTRS's Menu (F7)", NULL, OSD_ITEM_SUBMENU, M_SDLTRS},
+			{"Machine", bmapple3_machine_text(), OSD_ITEM_SUBMENU, M_MACHINE},
 			{"Joystick", NULL, OSD_ITEM_SUBMENU, M_JOYSTICK},
 			{"Video", NULL, OSD_ITEM_SUBMENU, M_VIDEO},
 			{"Sound", NULL, OSD_ITEM_SUBMENU, M_SOUND},
@@ -836,30 +867,23 @@ void bmtrs80_menu(void)
 			{speed, NULL, OSD_ITEM_LABEL, -1},
 		};
 		int chosen, leave = FALSE;
-		snprintf(speed, sizeof speed, "Running at %d%% of the TRS-80's speed.",
-		         bmtrs80_speed_percent());
+		snprintf(speed, sizeof speed, "Running at %d%% of full speed.",
+		         bmapple3_speed_percent());
 		chosen = osd_menu(title, items, sizeof(items) / sizeof(items[0]), &sel);
 		switch (chosen) {
 		case M_DISKS: leave = disks_menu(); break;
-		case M_PROGRAMS: leave = programs_menu(); break;
+		case M_RESET: bmapple3_reset(FALSE); leave = TRUE; break;
+		case M_POWER_CYCLE: bmapple3_reset(TRUE); leave = TRUE; break;
 		case M_SAVE: states_menu(FALSE); leave = TRUE; break;
 		case M_LOAD: leave = states_menu(TRUE); break;
-		case M_RESET: bmtrs80_reset(FALSE); leave = TRUE; break;
-		case M_POWER_CYCLE: bmtrs80_reset(TRUE); leave = TRUE; break;
 		case M_MACHINE: leave = machine_menu(); break;
-		case M_SDLTRS:
-			osd_close();
-			bmtrs80_sdltrs_menu();
-			osd_open();
-			leave = TRUE;
-			break;
 		case M_JOYSTICK: joystick_menu(); break;
 		case M_VIDEO: video_menu(); break;
 		case M_SOUND: sound_menu(); break;
 		case M_NETWORK: network_menu(); break;
 		case M_ABOUT: about(); break;
 		case M_REBOOT:
-			if (osd_confirm("Reboot", "Reboot BMTRS80?"))
+			if (osd_confirm("Reboot", "Reboot BMApple3?"))
 				power(0);
 			break;
 		case M_OFF:
@@ -870,7 +894,7 @@ void bmtrs80_menu(void)
 			leave = TRUE;
 			break;
 		}
-		if (leave || osd_closing() || bmtrs80_pending_requests())
+		if (leave || osd_closing() || bmapple3_pending_requests())
 			break;
 	}
 	if (reboot_needed && !osd_closing())

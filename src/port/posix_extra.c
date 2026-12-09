@@ -1,8 +1,8 @@
 /*
- * posix_extra.c - POSIX functions SDLTRS and BMTRS80 use that
+ * posix_extra.c - POSIX functions BMApple3 uses that
  * circle-newlib lacks.
  *
- * access(): BMTRS80 checks the ROMs and disks are there. Everything on
+ * access(): BMApple3 checks the ROMs and disks are there. Everything on
  * the SD card can be read and written (from BMCoco and BMAtariST).
  *
  * chmod(), umask(): SDLTRS's "make a blank disk" (trs_mkdisk.c) sets a new
@@ -14,11 +14,11 @@
  *
  * From BMAtariST's src/port/posix_extra.c.
  *
- * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
+ * This file is part of BMApple3, a bare metal Apple III emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
-#ifndef BMTRS80_HOST_LIBC
+#ifndef BMAPPLE3_HOST_LIBC
 
 #include <errno.h>
 #include <sys/stat.h>
@@ -44,4 +44,4 @@ mode_t umask(mode_t mask)
 	return 0;
 }
 
-#endif /* BMTRS80_HOST_LIBC */
+#endif /* BMAPPLE3_HOST_LIBC */

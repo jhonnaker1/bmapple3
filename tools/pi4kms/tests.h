@@ -17,13 +17,13 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Shared by the direct display driver's PC tests (see test.cpp).
 //
 
-#ifndef BMTRS80_TOOLS_PI4KMS_TESTS_H_
-#define BMTRS80_TOOLS_PI4KMS_TESTS_H_
+#ifndef BMAPPLE3_TOOLS_PI4KMS_TESTS_H_
+#define BMAPPLE3_TOOLS_PI4KMS_TESTS_H_
 
 extern int g_failed;
 void Check(bool ok, const char *name, const char *what);

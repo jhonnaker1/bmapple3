@@ -1,6 +1,6 @@
 # Build Instructions
 
-BMTRS80 builds on Linux (Debian, Ubuntu, WSL) and macOS.
+BMApple3 builds on Linux (Debian, Ubuntu, WSL) and macOS.
 
 ## Prerequisites
 
@@ -25,17 +25,17 @@ uses `wget`; without them, `make_all.sh` and `make_wifi_firmware.sh` use
 stand-ins (the manuals aren't needed, and `curl` does the download).
 
 The Arm GNU Toolchain 15.2.rel1 is downloaded into
-`~/.cache/bmtrs80/toolchains` the first time a build needs it
+`~/.cache/bmapple3/toolchains` the first time a build needs it
 (`get_gnu_toolchain.sh`), built for your computer (Linux or macOS):
 `arm-none-eabi` for the 32-bit Pi Zero, 2 and 3 kernels, `aarch64-none-elf`
 for the 64-bit Pi 4 and 5 kernels. If it can't be downloaded,
-`BMTRS80_ALLOW_ANY_TOOLCHAIN=1` lets the build use whatever
+`BMAPPLE3_ALLOW_ANY_TOOLCHAIN=1` lets the build use whatever
 `arm-none-eabi-gcc` (or `aarch64-none-elf-gcc`) is on the PATH.
 
 ## Downloading the files
 
 ```
-git clone --recursive https://github.com/jhonnaker1/bmtrs80.git
+git clone --recursive https://github.com/jhonnaker1/bmapple3.git
 ```
 
 or, in an existing clone, `git submodule update --init --recursive`.
@@ -83,7 +83,7 @@ rebooted from there, without touching the SD card.
    `clean_all.sh` or a change to the patches or circle-stdlib. To change
    board, run `clean_all.sh` first (make_all.sh refuses otherwise).
 3. `source get_gnu_toolchain.sh && make` rebuilds just the kernel (for the
-   Pi 4 and 5: `BMTRS80_AARCH=64 source get_gnu_toolchain.sh && make`).
+   Pi 4 and 5: `BMAPPLE3_AARCH=64 source get_gnu_toolchain.sh && make`).
 4. `./make_wifi_firmware.sh DIR` puts the Wi-Fi firmware in `DIR/firmware`
    (`build_sdcard.sh` does this).
 
@@ -95,16 +95,16 @@ for how the Pi 4 and 5 builds differ.
 
 ## Testing on a PC
 
-`tools/hostsim` builds the emulator port (SDLTRS plus `src/port/`) for
-the PC, with a simulated display, sound and input in place of the Raspberry
-Pi. It runs scripted tests on the Model 4P's free boot ROM (Tandy's can't
-be shipped): the first settings, the screen, the sound at 44.1 and 48 kHz,
-the menu, saved settings and states, the joystick, SDLTRS's menu, web UI
-requests, USB sticks and the power key. It fetches LS-DOS 6.3.1 from Tim
-Mann's site into `~/.cache/bmtrs80` to start it, list a disk and write to
-one. With `BMTRS80_ROMS` set to a folder with MAME's `trs80l2` and
-`trs80m3` sets, the Model I and III also start BASIC and run a program
-(see [SIMULATOR.md](SIMULATOR.md)).
+`tools/hostsim` builds the emulator port (the Apple III core and
+`src/port/`) for the PC, with a simulated display, sound and input in place
+of the Raspberry Pi. Its scripted tests need Apple's boot ROM, which can't
+be shipped: they take it from MAME's `apple3.zip` (in `BMAPPLE3_ROMS`,
+`~/mame0281-arm64/roms` by default). They fetch disks (Business BASIC, the
+System Utilities, games, Apple's diagnostics) into `~/.cache/bmapple3`,
+start SOS, BASIC and the programs, write to disks, run the diagnostics'
+and Confidence program's tests, and check the menu, settings, the serial
+port, the cards, the joystick and the sound (see
+[SIMULATOR.md](SIMULATOR.md)).
 
 ```
 tools/hostsim/run_tests.sh
@@ -121,7 +121,7 @@ tools/hostsim/live.sh
 and open http://127.0.0.1:8064/ in a browser: the screen, keyboard,
 sound and gamepads (through the browser's Gamepad API) are in the page. The
 simulator's SD card is `tools/hostsim/out/live`, set up as the Pi's. This
-runs BMTRS80's port and SDLTRS on the PC, not the Pi kernel (no emulator
+runs BMApple3's port and its Apple III core on the PC, not the Pi kernel (no emulator
 shows the Pi's VideoCore display). The web page is served on 127.0.0.1
 only.
 
@@ -163,22 +163,23 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/vchiqsound*`            | Sound through the VideoCore (from BMC64)    |
 | `src/options.*`              | `cmdline.txt` options                       |
 | `src/host.h`                 | Interface between kernel and emulator       |
-| `src/port/platform.c`        | The front end: starting SDLTRS with its settings, its hooks (the screen, sound, input and menu while it runs), web UI requests |
-| `src/port/compat/SDL.h`      | The part of SDL 1.2 SDLTRS uses, SDL's names and values (and `sys/termios.h` for its serial port) |
-| `src/port/sdl_shim.c`        | That part of SDL on the Pi: surfaces, events from the USB keyboard and mouse, the clock, the sound callback |
-| `src/port/screen.c`          | SDLTRS's screen and the monitor's colour to the display |
-| `src/port/audio.c`           | SDLTRS's sound to the output, kept about half full |
-| `src/port/input.c`           | Keyboard, mouse, gamepads and GPIO joysticks into SDLTRS |
-| `src/port/roms.c`            | The ROMs on the card, made from MAME's chips |
+| `src/apple3/`                | The Apple III core: the machine (`apple3.cpp`, from MAME), the 6522s, the 6551, the Disk III drives, the cards, the 6502 glue (`a3_cpu.cpp`, `shim/`); its C interface is `a3core.h` |
+| `src/port/platform.c`        | The front end: the boot ROM, disks, hard disks and cards, settings, pacing to the display, web UI requests |
+| `src/port/screen.c`          | The Apple III's screen and the monitor's colour to the display |
+| `src/port/audio.c`           | The Apple III's sound to the output, kept about half full |
+| `src/port/input.c`           | Keyboard, gamepads and GPIO joysticks into the Apple III |
+| `src/port/serial.c`          | The serial port: to a file, a TCP server, or a connection waited for |
+| `src/port/roms.c`            | The ROMs on the card |
 | `src/port/menu.c`, `osd.c`, `font_trs.h` | The menu, its on-screen display and font (`tools/make_font.py`) |
-| `src/port/fswrap.c`          | SDLTRS's file calls on the Pi (`--wrap`): `stat()` of the card's root, which FatFs can't do, and the USB sticks' folders |
+| `src/port/fswrap.c`          | File calls on the Pi (`--wrap`): `stat()` of the card's root, which FatFs can't do, and the USB sticks' folders |
 | `src/port/usbsticks.c`       | USB sticks in the menu's file browser; pulling one out takes its disks out |
 | `src/port/posix_extra.c`     | `access()`, `chmod()`, `umask()` for newlib |
-| `src/port/sdltrs.mk`         | Which SDLTRS sources are built, and how     |
 | `src/patches/`               | Changes applied to Circle and circle-newlib by `make_all.sh` |
 | `src/pi45/`                  | Pi 5 fan control and power button           |
 | `sdcard/`                    | Files for the SD card                       |
-| `third_party/sdltrs`         | SDLTRS (submodule)                          |
+| `src/apple3/apple3.mk`       | The core's source list                      |
+| `third_party/gssquared`      | GSSquared's 6502 and disk image code (vendored) |
+| `third_party/z80`            | superzazu's Z80, for the Applicard (vendored) |
 | `third_party/circle-stdlib`  | Circle and newlib (submodule)               |
 | `src/av/`                    | Shared Pi 4/5 video, ARM scaling / CRT shader and sound |
 | `src/v3d/`                   | Shared Pi 4/5 GPU driver and CRT rendering  |
@@ -186,5 +187,7 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/kms/pi4/`               | Pi 4 direct display driver and PHY          |
 | `src/kms/pi5/`               | Pi 5 direct display driver and PHY          |
 | `tools/hostsim`              | PC test harness                             |
+| `tools/a3run`                | Runs the core alone on a PC (screen as PPM or text, traces); `units.cpp`, unit tests of its chips |
+| `tools/mameref`              | Reference runs on MAME and comparing screens (see [UPDATING.md](UPDATING.md)) |
 | `tools/pi4scaler`            | PC test of shared Pi 4/5 ARM scaling and CRT rendering |
 | `tools/pi4kms`               | PC test of Pi 4/5 display driver calculations |

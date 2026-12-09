@@ -42,7 +42,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 // IN THE SOFTWARE.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Compiled GPU shaders, as written by tools/v3dshader: QPU code, the list
 // of uniforms the code reads, and the facts about each shader that the
@@ -52,8 +52,8 @@
 // v3d_compiler.h (Copyright (C) 2016 Broadcom, MIT licence).
 //
 
-#ifndef BMTRS80_V3D_SHADER_H_
-#define BMTRS80_V3D_SHADER_H_
+#ifndef BMAPPLE3_V3D_SHADER_H_
+#define BMAPPLE3_V3D_SHADER_H_
 
 #include <stdint.h>
 

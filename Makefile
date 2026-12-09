@@ -1,5 +1,5 @@
 #
-# Makefile for the BMTRS80 kernel image.
+# Makefile for the BMApple3 kernel image.
 #
 # Run ./make_all.sh once first; it builds circle-stdlib and then this.
 # After that "make" rebuilds the kernel image for the board circle-stdlib is
@@ -20,22 +20,20 @@ include third_party/circle-stdlib/Config.mk
 # pick the board's display and sound code.
 include $(CIRCLEHOME)/Config.mk
 
-BMTRS80_VERSION ?= $(shell tools/version.sh --semver)
-BMTRS80_GIT ?= $(shell tools/version.sh --git)
-SDLTRS := third_party/sdltrs/src
-# The SDLTRS commit the submodule is at.
-SDLTRS_VERSION := $(shell git -C third_party/sdltrs rev-parse --short HEAD 2>/dev/null || echo unknown)
+BMAPPLE3_VERSION ?= $(shell tools/version.sh --semver)
+BMAPPLE3_GIT ?= $(shell tools/version.sh --git)
 
-include src/port/sdltrs.mk
+include src/apple3/apple3.mk
 
 BUILD := build
-SDLTRS_OBJS := $(addprefix $(BUILD)/sdltrs/,$(SDLTRS_SRCS:.c=.o))
-SDLTRS_LIB := $(BUILD)/libsdltrs.a
+A3_CPP_OBJS := $(addprefix $(BUILD)/apple3/,$(notdir $(A3_SRCS:.cpp=.o)))
+A3_OBJS := $(A3_CPP_OBJS) $(BUILD)/apple3/z80.o
+A3_LIB := $(BUILD)/libapple3.a
 
 OBJS = src/main.o src/kernel.o src/logging.o src/options.o \
        src/port/platform.o src/port/menu.o src/port/osd.o \
        src/port/fswrap.o src/port/usbsticks.o src/port/posix_extra.o \
-       $(addprefix src/port/,$(SDLTRS_PORT_SRCS:.c=.o)) \
+       $(addprefix src/port/,$(A3_PORT_SRCS:.c=.o)) \
        src/network.o src/network_time_sync.o \
        src/webui/webui.o src/webui/webui_http.o src/webui/webui_fs.o \
        src/webui/webui_machine.o src/webui/webui_assets.o \
@@ -71,34 +69,38 @@ include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE := $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) -I $(CIRCLEHOME)/addon/fatfs
 
-# See src/port/fswrap.c; exit() is SDLTRS's Quit (platform.c).
+# See src/port/fswrap.c.
 LDFLAGS += --wrap=stat --wrap=lstat --wrap=open --wrap=fopen --wrap=opendir \
-           --wrap=readdir --wrap=closedir --wrap=unlink --wrap=rename --wrap=mkdir \
-           --wrap=exit
+           --wrap=readdir --wrap=closedir --wrap=unlink --wrap=rename --wrap=mkdir
 
-VERSION_DEFINES = -DBMTRS80_VERSION=\"$(BMTRS80_VERSION)\" \
-                  -DBMTRS80_GIT=\"$(BMTRS80_GIT)\" -DSDLTRS_GIT=\"$(SDLTRS_VERSION)\"
+VERSION_DEFINES = -DBMAPPLE3_VERSION=\"$(BMAPPLE3_VERSION)\" \
+                  -DBMAPPLE3_GIT=\"$(BMAPPLE3_GIT)\"
 CFLAGS += $(VERSION_DEFINES)
 CPPFLAGS += $(VERSION_DEFINES)
 
 src/port/%.o src/port/%.d: CFLAGS += -std=gnu11
 
-# SDLTRS: compiled into build/ so the submodule stays clean, with its
-# own options (sdltrs.mk). A static pattern rule: Circle's own %.o: %.c
-# (Rules.mk) would otherwise be tried first (make 3.81, macOS's, takes
-# the first rule that matches).
-$(SDLTRS_OBJS): $(BUILD)/sdltrs/%.o: $(SDLTRS)/%.c src/port/compat/SDL.h
+# The Apple III core (src/apple3, apple3.mk) and the GSSquared parts it
+# uses: compiled into build/ with their own options. A static pattern rule:
+# Circle's own %.o: %.cpp (Rules.mk) would otherwise be tried first.
+vpath %.cpp src/apple3 third_party/gssquared/src/util
+$(A3_CPP_OBJS): $(BUILD)/apple3/%.o: %.cpp $(A3_HEADERS)
+	@mkdir -p $(dir $@)
+	@echo "  CPP   $<"
+	@$(CPP) $(CPPFLAGS) $(A3_CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/apple3/z80.o: third_party/z80/z80.c third_party/z80/z80.h
 	@mkdir -p $(dir $@)
 	@echo "  CC    $<"
-	@$(CC) $(CFLAGS) $(SDLTRS_CFLAGS) -c -o $@ $<
+	@$(CC) $(CFLAGS) -std=gnu11 -w -c -o $@ $<
 
-$(SDLTRS_LIB): $(SDLTRS_OBJS)
+$(A3_LIB): $(A3_OBJS)
 	@echo "  AR    $@"
 	@rm -f $@
-	@$(AR) cr $@ $(SDLTRS_OBJS)
+	@$(AR) cr $@ $(A3_OBJS)
 
-# The port's files see SDLTRS's headers and compat/SDL.h.
-src/port/%.o src/port/%.d: CFLAGS += -I src/port/compat -I $(SDLTRS)
+# The port's files see the core's interface (a3core.h).
+src/port/%.o src/port/%.d: CFLAGS += -I src/apple3
 
 # The web UI's pages are compiled in. Regenerate them when they change.
 WEBUI_ASSETS = $(shell find src/webui/assets -type f)
@@ -106,7 +108,7 @@ src/webui/webui_assets.c: $(WEBUI_ASSETS) tools/gen_webui_assets.py
 	@echo "  GEN   $@"
 	@python3 tools/gen_webui_assets.py
 
-$(TARGET).img: $(SDLTRS_LIB)
+$(TARGET).img: $(A3_LIB)
 
 ifneq ($(filter 4 5,$(RASPPI)),)
 VIDEOCORE_LIBS :=
@@ -120,7 +122,7 @@ VIDEOCORE_LIBS := \
 	$(CIRCLEHOME)/addon/linux/liblinuxemu.a
 endif
 
-LIBS := $(SDLTRS_LIB) \
+LIBS := $(A3_LIB) \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libm.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libc.a \
 	$(CIRCLE_STDLIB_INSTALL_DIR)/lib/libcirclenewlib.a \

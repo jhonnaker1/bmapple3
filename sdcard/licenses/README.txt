@@ -1,16 +1,19 @@
 Licences
 ========
 
-BMTRS80 itself is under the GNU General Public License version 3
+BMApple3 itself is under the GNU General Public License version 3
 (LICENSE.txt in the root of the card). It includes code from other
 projects; this folder has their notices and licences:
 
-  sdltrs.txt      SDLTRS, the TRS-80 emulator (BSD 2-Clause), with the
-                  notices of xtrs it comes from, and of the free Model 4P
-                  boot ROM and the Exatron Stringy Floppy ROM in it.
-  ldos.txt        LDOS 5.3.1, the Model I's and III's disk operating
-                  system (disks/ld1-531.dsk, ld3-531.dsk): Roy Soltoff's
-                  and William Schroeder's permission to redistribute it.
+  mame-apple3.txt MAME's Apple /// driver by Nathan Woods and R. Belmont
+                  (BSD 3-Clause), which BMApple3's Apple III is ported
+                  from, with MAME's cards (CFFA 2.0, ThunderClock Plus,
+                  Applicard) and chips (6522, 6551) it follows.
+  gssquared.txt   GSSquared by Jawaid Bazyar (GPL version 3 or later):
+                  the 6502 and the floppy disk code.
+  z80-MIT.txt     superzazu's Z80 emulator (MIT), for the Applicard.
+  sdltrs.txt      SDLTRS and xtrs (BSD 2-Clause and xtrs's notice): the
+                  menu's font is xtrs's TRS-80 character set.
   crt-pi.txt      The crt-pi CRT shader by davej (GPL version 2 or later).
   Mesa-MIT.txt    Material from the Mesa 3D graphics library's Broadcom
                   V3D drivers, for the Raspberry Pi 4 and Pi 5 GPU (MIT).
@@ -29,5 +32,5 @@ projects; this folder has their notices and licences:
 The Raspberry Pi firmware and Wi-Fi firmware licences are with the
 firmware (LICENCE.broadcom, COPYING.linux, and the firmware folder).
 
-All third-party software in BMTRS80:
-https://github.com/jhonnaker1/bmtrs80/blob/main/docs/THIRD_PARTY.md
+All third-party software in BMApple3:
+https://github.com/jhonnaker1/bmapple3/blob/main/docs/THIRD_PARTY.md

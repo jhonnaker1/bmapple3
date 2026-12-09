@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // The Pi 4's and 5's sound, without the VideoCore firmware: Circle's HDMI
 // sound driver, adapted for either HDMI port (hdmisound.h), which sends the
@@ -45,8 +45,8 @@
 //    be called on other cores than core 0.
 //
 
-#ifndef BMTRS80_AV_SOUND_H_
-#define BMTRS80_AV_SOUND_H_
+#ifndef BMAPPLE3_AV_SOUND_H_
+#define BMAPPLE3_AV_SOUND_H_
 
 #include <circle/interrupt.h>
 #include <circle/sound/soundbasedevice.h>

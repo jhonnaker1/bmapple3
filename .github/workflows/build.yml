@@ -52,7 +52,7 @@ jobs:
       - name: Cache Arm GNU Toolchain
         uses: actions/cache@v6
         with:
-          path: ~/.cache/bmtrs80/toolchains
+          path: ~/.cache/bmapple3/toolchains
           key: arm-gnu-toolchain-15.2.rel1-arm-none-eabi-aarch64-none-elf
 
       - name: Build ${{ matrix.board }}
@@ -89,7 +89,7 @@ jobs:
       - name: Upload SD card files
         uses: actions/upload-artifact@v7
         with:
-          name: bmtrs80-sdcard
+          name: bmapple3-sdcard
           path: build/sdcard/
           if-no-files-found: error
 

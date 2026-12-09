@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/assets/js/util.js, unchanged.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Small helpers shared by the other modules: DOM lookup, number
 // formatting and file-path manipulation.

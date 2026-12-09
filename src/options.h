@@ -17,22 +17,22 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Reads key=value options from cmdline.txt on the SD card, and from
-// bmtrs80.cfg, where the BMTRS80 menu saves its settings. A setting in
-// bmtrs80.cfg wins over the same option in cmdline.txt.
+// bmapple3.cfg, where the BMApple3 menu saves its settings. A setting in
+// bmapple3.cfg wins over the same option in cmdline.txt.
 //
 
-#ifndef BMTRS80_OPTIONS_H_
-#define BMTRS80_OPTIONS_H_
+#ifndef BMAPPLE3_OPTIONS_H_
+#define BMAPPLE3_OPTIONS_H_
 
 #include <circle/bcmpropertytags.h>
 
 #define OPTIONS_MAX 32
 #define SETTINGS_MAX 48
 #define SETTING_NAME_MAX 24
-#define SETTING_VALUE_MAX 72
+#define SETTING_VALUE_MAX 160
 
 class Options {
 public:

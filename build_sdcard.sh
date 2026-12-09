@@ -21,7 +21,7 @@
 # Modified for BMA800XL from BMC64's build_sdcard.sh: rewritten for
 # BMA800XL's boards, the PC tests and BMA800XL's SD card files.
 #
-# Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+# Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 #
 # Builds everything and stages the files for the SD card's boot partition in
 # build/sdcard. Copy the contents of that folder to the root of a FAT32
@@ -134,7 +134,7 @@ then
     fi
 fi
 
-# The PC tests (tools/hostsim, on SDLTRS's free Model 4P boot ROM).
+# The PC tests (tools/hostsim, with MAME's apple3.zip; see SIMULATOR.md).
 if [ "$SKIP_TESTS" -eq 0 ]
 then
     echo "=============================================================="
@@ -179,20 +179,10 @@ folder_readme() {
     mkdir -p "$STAGING_DIR/$1"
     printf '%s\r\n' "$2" > "$STAGING_DIR/$1/README.txt"
 }
-folder_readme disks     "Floppy disk images for drives :0 to :3: JV1, JV3 or DMK (.dsk, .dmk). Insert them from the menu (F12, Disks) or start one from the web UI. LS-DOS 6.3.1 for the Model 4 is on Tim Mann's site (roms/README.txt)."
-folder_readme programs  "TRS-80 programs (.cmd), loaded into memory and run from the menu (F12, Programs and Cassettes) or the web UI."
-folder_readme cassettes "Cassette images (.cas, .cpt, .wav), for CLOAD (menu, F12, Programs and Cassettes)."
-folder_readme harddisks "Hard disk images (.hdv), from SDLTRS's menu (F7)."
-folder_readme states    "Saved states (menu, F12, Save State and Load State)."
-folder_readme printer   "What the TRS-80 prints, if the printer is on in SDLTRS's menu (F7)."
-# LDOS 5.3.1 for the Model I and III (free to redistribute), which
-# BMTRS80 puts in drive :0 for those models.
-if ! "$SRC_DIR/tools/get_ldos.sh" "$STAGING_DIR"
-then
-    echo "LDOS 5.3.1 could not be fetched (it is cached once it has been)." >&2
-    exit 1
-fi
-# The ROMs: Tandy's are copyrighted, so the user copies them here
+folder_readme disks     "Floppy disk images for drives .D1 (built in) to .D4: 140K images (.dsk, .do, .po) or bit-stream images (.woz). Insert them from the menu (F12, Disks) or start one from the web UI. SOS and Apple III software are Apple's and others': copy your own here."
+folder_readme harddisks "Hard disk images for the CFFA 2.0 card: raw images of 512-byte sectors (.hdv, .po, .img). A MAME .chd is made one with chdman extracthd. Choose them from the menu (F12, Disks, Hard Disk 1 and 2)."
+folder_readme printer   "What the Apple III sends to its serial port, with serial=printer in bmapple3.cfg (serial.txt)."
+# The ROMs: Apple's are copyrighted, so the user copies them here
 # (docs/ROMS.txt says which).
 mkdir -p "$STAGING_DIR/roms"
 cp "$SRC_DIR/docs/ROMS.txt" "$STAGING_DIR/roms/README.txt"
@@ -207,9 +197,9 @@ do
     then
         if [ "$board" = "pi4" ] || [ "$board" = "pi5" ]
         then
-            export BMTRS80_AARCH=64
+            export BMAPPLE3_AARCH=64
         else
-            export BMTRS80_AARCH=32
+            export BMAPPLE3_AARCH=32
         fi
         source "$SRC_DIR/get_gnu_toolchain.sh"
         make -j"$(nproc)"
@@ -228,11 +218,11 @@ do
     # BMApple2 0.4.2 and earlier did, on every Pi. From BMApple2.
     if [ "$board" = "pi4" ] || [ "$board" = "pi5" ]
     then
-        export BMTRS80_AARCH=64
+        export BMAPPLE3_AARCH=64
         nm_tool=aarch64-none-elf-nm
         start=0x80000
     else
-        export BMTRS80_AARCH=32
+        export BMAPPLE3_AARCH=32
         nm_tool=arm-none-eabi-nm
         start=0x8000
     fi

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 #
-# make_font.py - makes BMTRS80's menu font, src/port/font_trs.h, from
+# make_font.py - makes BMApple3's menu font, src/port/font_trs.h, from
 # SDLTRS's TRS-80 character sets (third_party/sdltrs/src/trs_chars.c): the
 # characters 0x20-0x7e of one of its sets, by default 8 (the Model 4's).
 # SDLTRS keeps a line's leftmost pixel in bit 0; font_trs.h has it in bit 7.
 #
 #   python3 tools/make_font.py [set]
 #
-# This file is part of BMTRS80, a bare metal TRS-80 emulator for the
+# This file is part of BMApple3, a bare metal TRS-80 emulator for the
 # Raspberry Pi. See LICENSE for licensing details.
 #
 import os, re, sys
@@ -31,7 +31,7 @@ assert len(glyphs) >= 0x7f, len(glyphs)
 
 out = os.path.join(root, 'src', 'port', 'font_trs.h')
 with open(out, 'w') as f:
-    f.write('/*\n * font_trs.h - BMTRS80\'s menu font: characters 0x20-0x7e of SDLTRS\'s\n'
+    f.write('/*\n * font_trs.h - BMApple3\'s menu font: characters 0x20-0x7e of SDLTRS\'s\n'
             ' * TRS-80 character set %d (trs_chars.c, from xtrs: Tim Mann and others),\n'
             ' * 12 lines of 8 pixels each, the leftmost in bit 7. Made by tools/make_font.py.\n */\n\n' % want)
     f.write('static const uint8_t font_trs[95][12] = {\n')

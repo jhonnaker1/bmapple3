@@ -54,12 +54,12 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 // IN THE SOFTWARE.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Writes control list packets (an opcode byte, then the packet's fields at
 // their bit positions, little endian) and the records they point to, for
 // V3D 4.2 (the Pi 4) or V3D 7.1 (the Pi 5). Only the packets and records
-// BMTRS80 uses.
+// BMApple3 uses.
 //
 // Packet codes, field positions and values from Mesa,
 // src/broadcom/cle/v3d_packet.xml (Copyright (C) 2016 Broadcom, MIT
@@ -69,8 +69,8 @@
 // src/broadcom/common/v3d_util.c (tile size, render target stride).
 //
 
-#ifndef BMTRS80_V3D_CL_H_
-#define BMTRS80_V3D_CL_H_
+#ifndef BMAPPLE3_V3D_CL_H_
+#define BMAPPLE3_V3D_CL_H_
 
 #include "shader.h"
 

@@ -19,7 +19,7 @@
 //
 // From BMC64's src/webui/webui_http.h, unchanged.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Small HTTP/1.1 response helpers shared by the web UI request handlers:
 // fixed-length responses, a chunked-transfer response builder, and query

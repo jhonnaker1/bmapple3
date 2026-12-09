@@ -25,7 +25,7 @@
 //     drivers/gpu/drm/v3d/v3d_drv.h         Copyright (C) 2015-2018 Broadcom
 //     drivers/pmdomain/bcm/bcm2835-power.c  Copyright (C) 2018 Broadcom
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Addresses and registers of the 3D GPU, V3D 4.2 on the Pi 4 and V3D 7.1
 // on the Pi 5, and of the power controls it needs.
@@ -40,8 +40,8 @@
 // peripherals are.
 //
 
-#ifndef BMTRS80_V3D_REGS_H_
-#define BMTRS80_V3D_REGS_H_
+#ifndef BMAPPLE3_V3D_REGS_H_
+#define BMAPPLE3_V3D_REGS_H_
 
 #include <stdint.h>
 

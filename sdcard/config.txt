@@ -1,11 +1,11 @@
 #
-# BMTRS80 - bare metal TRS-80 emulator for the Raspberry Pi Zero, 2, 3,
+# BMApple3 - bare metal Apple III emulator for the Raspberry Pi Zero, 2, 3,
 # 4 and 5
 #
 # Raspberry Pi firmware settings. Emulator options are in cmdline.txt.
 #
 
-# BMTRS80 runs in 32 bit mode on the Pi Zero, 2 and 3, and in 64 bit mode
+# BMApple3 runs in 32 bit mode on the Pi Zero, 2 and 3, and in 64 bit mode
 # on the Pi 4 and 5, with a kernel for each board.
 arm_64bit=0
 # [pi0] also matches the Zero 2 W, which [pi02] then sets to the Pi 3's.
@@ -35,8 +35,8 @@ framebuffer_depth=32
 framebuffer_ignore_alpha=1
 [all]
 
-# Video: 1280x720 at 60 Hz, a TRS-80 monitor's rate. On the Pi 4, Pi 400
-# and Pi 5 BMTRS80 sets the display to 60 Hz itself (see docs/PI4.md);
+# Video: 1280x720 at 60 Hz, an Apple III monitor's rate. On the Pi 4, Pi 400
+# and Pi 5 BMApple3 sets the display to 60 Hz itself (see docs/PI4.md);
 # hdmi_mode only chooses the resolution on the Pi 4 (the Pi 5's firmware
 # uses the display's preferred one; choose it under Video, Resolution).
 disable_overscan=1

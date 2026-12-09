@@ -21,7 +21,7 @@
 // BASIC programs and profiles; the USB sticks, listed under Files in the
 // sidebar.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Files view: browse the SD card, upload, download, rename, delete, create
 // folders, autostart, and open the config-file editor. Each row has one
@@ -45,7 +45,7 @@ let fbNames = new Set(); // file names in the current folder (for overwrite chec
 
 const FILE_ICONS = {
   dsk: "▣", do: "▣", po: "▣", nib: "▣", woz: "▣", "2mg": "▣", "2img": "▣",
-  hdv: "▣", shk: "▤", sdk: "▤", txt: "≣", zip: "▤",
+  hdv: "▣", chd: "▣", a3s: "◷", shk: "▤", sdk: "▤", txt: "≣", zip: "▤",
 };
 
 const extOf = (name) => (name.split(".").pop() || "").toLowerCase();
@@ -399,7 +399,7 @@ async function editFile(path, name) {
   if (!result.saved) return;
   if (result.rebooting) {
     $("fb-status").className = "msg";
-    $("fb-status").textContent = "Saved " + name + ". BMTRS80 is rebooting.";
+    $("fb-status").textContent = "Saved " + name + ". BMApple3 is rebooting.";
     return;
   }
   await loadDir(fbPath);

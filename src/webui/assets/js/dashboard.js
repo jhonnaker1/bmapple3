@@ -21,7 +21,7 @@
 // BMA800XL's name and version, without profiles; a storage bar for each
 // USB stick.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Dashboard view and the Pi/system controls: status polling, hardware and
 // storage meters, and the reboot / shut down / restart / disable-web-UI
@@ -132,13 +132,13 @@ async function pollStatus() {
     $("i-model").textContent = s.model || "—";
     $("i-net").textContent = s.net_text || ("status " + s.net_status);
     $("i-ver").textContent = s.version
-      ? "BMTRS80 " + s.version + (s.git ? " (" + s.git + ")" : "") : "—";
+      ? "BMApple3 " + s.version + (s.git ? " (" + s.git + ")" : "") : "—";
     $("i-uptime").textContent = fmtUptime(s.uptime_secs);
 
     if (rebooting) {
       rebooting = false;
       $("action-msg").className = "msg";
-      $("action-msg").textContent = "BMTRS80 is back online.";
+      $("action-msg").textContent = "BMApple3 is back online.";
       $("qa-reboot").disabled = false;
       $("nav-reboot").disabled = false;
     }
@@ -209,20 +209,20 @@ export async function rebootNow() {
   } catch (e) {
     /* the connection usually drops as it reboots; that is expected */
   }
-  $("action-msg").textContent = "BMTRS80 is rebooting. This page will reconnect automatically.";
+  $("action-msg").textContent = "BMApple3 is rebooting. This page will reconnect automatically.";
   scheduleStatus(POLL_FAIL_MS);
 }
 
 async function doReboot() {
-  if (!confirm("Reboot BMTRS80 now? Any unsaved emulator state will be lost.")) return;
+  if (!confirm("Reboot BMApple3 now? Any unsaved emulator state will be lost.")) return;
   await rebootNow();
 }
 
 async function doShutdown() {
   if (!confirm(
-    "Shut down BMTRS80 now?\n\n" +
+    "Shut down BMApple3 now?\n\n" +
     "Disk images are saved first. Any other unsaved emulator state is lost, " +
-    "and BMTRS80 stays off until its power is switched off and on again.")) return;
+    "and BMApple3 stays off until its power is switched off and on again.")) return;
   for (const id of ["qa-shutdown", "nav-shutdown", "qa-reboot", "nav-reboot"]) {
     $(id).disabled = true;
   }
@@ -246,7 +246,7 @@ async function doShutdown() {
   pollTimer = null;
   setConn(false, "Off");
   $("action-msg").textContent =
-    "BMTRS80 is shutting down. Once its screen goes blank it is safe to " +
+    "BMApple3 is shutting down. Once its screen goes blank it is safe to " +
     "remove power. Reload this page after switching it on again.";
 }
 

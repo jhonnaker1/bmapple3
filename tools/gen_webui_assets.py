@@ -21,7 +21,7 @@
 # Modified for BMA800XL from BMC64's tools/gen_webui_assets.py: the Update
 # page's generated files are no longer refreshed first.
 #
-# Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+# Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 #
 
 """Embed the web UI static assets into a C source file (from BMC64).

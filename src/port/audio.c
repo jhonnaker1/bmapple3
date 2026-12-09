@@ -1,10 +1,9 @@
 /*
- * audio.c - the TRS-80's sound output for BMTRS80.
+ * audio.c - the Apple III's sound output for BMApple3.
  *
- * SDLTRS makes the TRS-80's sound (the cassette port's bit, and the
- * Orchestra-80/85/90 sound cards) into a ring buffer, through an SDL sound
- * callback (sdl_shim.c); it is taken from there here, converted to the
- * output's rate, the same on both channels unless it is stereo.
+ * The core (src/apple3) makes the Apple III's sound, its bell and its
+ * 6-bit DAC, as mono samples at the output's rate; they are taken from it
+ * once an emulated frame and played on both channels.
  *
  * The emulation keeps to the Pi's clock, never quite the sound output's,
  * so the output is kept about half full: the sound is
@@ -12,7 +11,7 @@
  * half full, up to 2% (as BMCoco, BMApple2 and BMAtariST do). Dropping a
  * whole sample, or what doesn't fit, clicks.
  *
- * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
+ * This file is part of BMApple3, a bare metal Apple III emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -20,7 +19,8 @@
 #include <string.h>
 
 #include "../host.h"
-#include "bmtrs80.h"
+#include "bmapple3.h"
+#include "a3core.h"
 
 static unsigned out_rate;            /* 0: no sound */
 static unsigned out_latency;         /* frames */
@@ -29,7 +29,7 @@ static int volume = -1;              /* 0-100, -1 until read */
 
 /* ---- Volume ---------------------------------------------------------------- */
 
-int bmtrs80_volume(void)
+int bmapple3_volume(void)
 {
 	if (volume < 0) {
 		volume = host_option_int("volume", 100);
@@ -41,20 +41,20 @@ int bmtrs80_volume(void)
 	return volume;
 }
 
-void bmtrs80_set_volume(int v)
+void bmapple3_set_volume(int v)
 {
 	char text[8];
 	volume = v < 0 ? 0 : v > 100 ? 100 : v;
 	snprintf(text, sizeof text, "%d", volume);
 	if (!host_option_set("volume", text) || !host_options_save())
-		printf("BMTRS80: cannot save volume= in bmtrs80.cfg\n");
+		printf("BMApple3: cannot save volume= in bmapple3.cfg\n");
 }
 
 /* N stereo frames to the output, at the volume. */
 static void write_frames(const int16_t *samples, unsigned n)
 {
 	static int16_t scaled[1024 * 2];
-	int v = bmtrs80_volume();
+	int v = bmapple3_volume();
 	if (v >= 100) {
 		host_sound_write(samples, n);
 		return;
@@ -73,7 +73,7 @@ static void write_frames(const int16_t *samples, unsigned n)
 
 #define AO_RATE 48000
 
-unsigned bmtrs80_sound_open(void)
+unsigned bmapple3_sound_open(void)
 {
 	unsigned ms = (unsigned) host_option_int("audio_buffer_ms", 60);
 	if (ms < 20)
@@ -84,7 +84,7 @@ unsigned bmtrs80_sound_open(void)
 	   silence, so a buffer shorter than a frame's whole blocks breaks up
 	   (from BMA800XL: 40 ms on the Pi 5, 32 ms on the Pi 4). */
 	if (ms < host_sound_min_buffer_ms()) {
-		printf("BMTRS80: sound buffer %u ms is too short on this Pi; using %u ms\n",
+		printf("BMApple3: sound buffer %u ms is too short on this Pi; using %u ms\n",
 		       ms, host_sound_min_buffer_ms());
 		ms = host_sound_min_buffer_ms();
 	}
@@ -94,16 +94,16 @@ unsigned bmtrs80_sound_open(void)
 	out_rate = host_sound_open(AO_RATE, 2, 44100 * ms / 1000);
 	out_latency = (out_rate ? out_rate : AO_RATE) * ms / 1000;
 	if (out_rate == 0)
-		printf("BMTRS80: no sound\n");
+		printf("BMApple3: no sound\n");
 	return out_rate;
 }
 
-unsigned bmtrs80_sound_rate(void)
+unsigned bmapple3_sound_rate(void)
 {
 	return out_rate;
 }
 
-void bmtrs80_feed_silence(void)
+void bmapple3_feed_silence(void)
 {
 	unsigned frames;
 	if (out_rate == 0)
@@ -181,54 +181,22 @@ static void play_chunk(const int16_t *samples, unsigned n)
 		write_frames(samples, n);
 }
 
-/* SDLTRS's sound since the last call (at its own rate, mono or the
-   Orchestra-90's stereo), converted to the output's rate and played; or
-   silence while it plays none. Called whenever SDLTRS looks for events
-   (sdl_shim.c), a few dozen times a second. SDLTRS's callback gives
-   silence for what it hasn't made yet, so as much is taken as the time
-   since the last call is worth. */
-void bmtrs80_sound_frame(void)
+/* The Apple III's sound since the last call (the core makes it at the
+   output's rate, mono), played. Called once an emulated frame. */
+void bmapple3_sound_frame(void)
 {
-	static double last, carry;
-	static int16_t in[PLAY_CHUNK * 2], stereo[PLAY_CHUNK * 2], out[(PLAY_CHUNK * 2 + 1) * 2];
-	int rate, channels;
-	double now = host_time(), exact;
-	unsigned n;
-	if (out_rate == 0 || !bmtrs80_sdl_audio(&rate, &channels) || rate <= 0) {
-		last = now;
-		carry = 0.0;
-		bmtrs80_feed_silence();
+	static int16_t in[PLAY_CHUNK], stereo[PLAY_CHUNK * 2];
+	int n, i;
+	if (out_rate == 0) {
+		int16_t drop[256];
+		while (a3_audio_read(drop, 256) > 0)
+			;
 		return;
 	}
-	if (last == 0.0 || now - last > 0.25) {
-		last = now;
-		carry = 0.0;
-		return;
-	}
-	exact = (now - last) * rate + carry;
-	last = now;
-	n = (unsigned) exact;
-	carry = exact - n;
-	while (n > 0) {
-		unsigned chunk = n > PLAY_CHUNK / 2 ? PLAY_CHUNK / 2 : n, i, want;
-		bmtrs80_sdl_audio_pull(in, (int) chunk);
-		for (i = 0; i < chunk; i++) {
-			if (channels == 2) {
-				stereo[i * 2] = in[i * 2];
-				stereo[i * 2 + 1] = in[i * 2 + 1];
-			} else {
-				stereo[i * 2] = stereo[i * 2 + 1] = in[i];
-			}
-		}
-		want = (unsigned) ((uint64_t) chunk * out_rate / (unsigned) rate);
-		if (want > PLAY_CHUNK)
-			want = PLAY_CHUNK;
-		if (want != chunk && want > 0) {
-			resample(stereo, chunk, out, want);
-			play_chunk(out, want);
-		} else {
-			play_chunk(stereo, chunk);
-		}
-		n -= chunk;
+	a3_audio_rate((int) out_rate);
+	while ((n = a3_audio_read(in, PLAY_CHUNK / 2)) > 0) {
+		for (i = 0; i < n; i++)
+			stereo[i * 2] = stereo[i * 2 + 1] = in[i];
+		play_chunk(stereo, (unsigned) n);
 	}
 }

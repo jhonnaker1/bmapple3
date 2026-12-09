@@ -1,98 +1,72 @@
 /*
- * screen.c - SDLTRS's screen on the display, for BMTRS80.
+ * screen.c - the Apple III's screen on the display, for BMApple3.
  *
- * SDLTRS draws the TRS-80's screen into an SDL surface (sdl_shim.c), at
- * its scale 1: 512x192 for the Model I and III's 64x16 characters, 640x240
- * for the Model 4's 80x24, with a border round it. A TRS-80's monitor
- * showed those lines tall, filling a 4:3 screen, so each is drawn twice
- * into the display's RGB565 frame buffer (where the menu's notifications
- * fit too), when SDLTRS has updated it.
+ * The core (src/apple3) draws the Apple III's picture as 560x192 palette
+ * indices once a frame: its 80-column text and its 560-dot graphics are
+ * that wide, and the 40-column modes are drawn with each dot twice. A
+ * monitor showed those 192 lines filling a 4:3 screen, so each is drawn
+ * twice into the display's RGB565 frame buffer: 560x384.
  *
- * The colours: SDLTRS draws in its foreground and background colours
- * (white on black unless set otherwise in its menu, F7). The monitor
- * setting (palette=) shows them as they are, or as the green or amber of
- * a monitor's phosphor: the picture's brightness in that colour.
+ * The colours: the core's palette (MAME's, which follows the Sara
+ * emulator's) for an RGB monitor, or the picture's brightness in the green
+ * of Apple's Monitor III, in amber or in white (palette=).
  *
- * This file is part of BMTRS80, a bare metal TRS-80 emulator for the
+ * This file is part of BMApple3, a bare metal Apple III emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
  */
 
 #include <stdio.h>
 #include <string.h>
 
-#include "SDL.h"
 #include "../host.h"
-#include "bmtrs80.h"
+#include "a3core.h"
+#include "bmapple3.h"
 
-static const char *const palette_names[BMTRS80_PALETTES] = {
-	"As SDLTRS Draws It", "Green Screen", "Amber Screen", "Paper White"
+static const char *const palette_names[BMAPPLE3_PALETTES] = {
+	"Colour (RGB Monitor)", "Green Screen", "Amber Screen", "White Screen"
 };
 
 /* The phosphors' colours at full brightness. */
-static const uint8_t tints[BMTRS80_PALETTES][3] = {
+static const uint8_t tints[BMAPPLE3_PALETTES][3] = {
 	{255, 255, 255}, {51, 255, 102}, {255, 176, 0}, {240, 240, 228}
 };
 
 static uint16_t *fb;               /* the display's */
 static int fb_pitch;
 static int palette = -1;
+static uint16_t colours[32];       /* the core's palette in RGB565 */
+static int colours_for = -1;
 
-static SDL_Surface *surface;       /* SDLTRS's screen */
-static volatile int updated;
-static int bottom_dirty;
-
-int bmtrs80_palette(void)
+int bmapple3_palette(void)
 {
 	if (palette < 0) {
 		palette = host_option_int("palette", 0);
-		if (palette < 0 || palette >= BMTRS80_PALETTES)
+		if (palette < 0 || palette >= BMAPPLE3_PALETTES)
 			palette = 0;
 	}
 	return palette;
 }
 
-void bmtrs80_set_palette(int p)
+void bmapple3_set_palette(int p)
 {
 	char text[4];
-	if (p < 0 || p >= BMTRS80_PALETTES)
+	if (p < 0 || p >= BMAPPLE3_PALETTES)
 		return;
 	palette = p;
 	snprintf(text, sizeof text, "%d", p);
-	bmtrs80_save_setting("palette", text);
-	updated = TRUE;
+	bmapple3_save_setting("palette", text);
 }
 
-const char *bmtrs80_palette_name(int p)
+const char *bmapple3_palette_name(int p)
 {
-	return p >= 0 && p < BMTRS80_PALETTES ? palette_names[p] : "";
+	return p >= 0 && p < BMAPPLE3_PALETTES ? palette_names[p] : "";
 }
 
-void bmtrs80_screen_init(uint16_t *pixels, int pitch_px)
+void bmapple3_screen_init(uint16_t *pixels, int pitch_px)
 {
 	fb = pixels;
 	fb_pitch = pitch_px;
-	bmtrs80_palette();
-}
-
-void bmtrs80_screen_resized(SDL_Surface *screen)
-{
-	surface = screen;
-	updated = TRUE;
-}
-
-void bmtrs80_screen_touched(SDL_Surface *s)
-{
-	(void) s;
-}
-
-void bmtrs80_screen_updated(void)
-{
-	updated = TRUE;
-}
-
-static int scale_y(void)
-{
-	return surface != NULL && surface->h * 2 <= BMTRS80_FB_H ? 2 : 1;
+	bmapple3_palette();
 }
 
 /* An XRGB8888 pixel in RGB565, in the monitor's colour. */
@@ -108,68 +82,119 @@ static uint16_t to565(uint32_t p, int pal)
 	return (uint16_t) (((r & 0xf8) << 8) | ((g & 0xfc) << 3) | (b >> 3));
 }
 
-/* The surface's lines Y0 to Y1. */
-static void copy_lines(int y0, int y1)
+static void make_colours(void)
 {
-	int pal = bmtrs80_palette(), sy = scale_y(), x, y, w = surface->w;
-	uint32_t last = 0;
-	uint16_t last565 = to565(0, pal);
-	if (w > BMTRS80_FB_W)
-		w = BMTRS80_FB_W;
-	for (y = y0; y < y1; y++) {
-		const uint32_t *src = (const uint32_t *) ((const uint8_t *) surface->pixels
-		                                          + (size_t) y * surface->pitch);
-		uint16_t *dst = fb + (size_t) y * sy * fb_pitch;
-		for (x = 0; x < w; x++) {
-			uint32_t p = src[x] & 0xffffff;
-			if (p != last) {
-				last = p;
-				last565 = to565(p, pal);
-			}
-			dst[x] = last565;
-		}
-		if (sy == 2)
+	const uint32_t *pal = a3_palette();
+	int p = bmapple3_palette(), i;
+	if (colours_for == p)
+		return;
+	for (i = 0; i < 32; i++)
+		colours[i] = to565(pal[i], p);
+	colours_for = p;
+}
+
+/* The Grafex-32's screen (F10): its own picture, white on black (in the
+   monitor's colour), each line twice if there is room. */
+static int grafex_shown;
+static int view_w = A3_SCREEN_W, view_h = A3_SCREEN_H * 2;
+static const uint8_t *g_dots;      /* the Grafex's picture, drawn by fetch_grafex */
+static int g_w, g_h, g_have;
+
+static void fetch_grafex(void)
+{
+	g_have = FALSE;
+	if (!grafex_shown)
+		return;
+	if (a3_grafex_screen(&g_dots, &g_w, &g_h) < 0)
+		grafex_shown = FALSE;   /* the card was taken out */
+	else
+		g_have = g_w > 0 && g_h > 0;
+}
+
+void bmapple3_toggle_grafex(void)
+{
+	const uint8_t *dots;
+	int w, h;
+	if (!grafex_shown && a3_grafex_screen(&dots, &w, &h) < 0)
+		return;
+	grafex_shown = !grafex_shown;
+	fetch_grafex();
+	bmapple3_video_settings_changed();
+}
+
+/* The size of the picture shown now (after fetch_grafex): the Apple III's
+   or the Grafex's. */
+static void current_view(int *w, int *h, int *twice)
+{
+	*w = A3_SCREEN_W;
+	*h = A3_SCREEN_H * 2;
+	*twice = TRUE;
+	if (!g_have)
+		return;
+	*twice = g_h * 2 <= BMAPPLE3_FB_H;
+	*w = g_w < BMAPPLE3_FB_W ? g_w : BMAPPLE3_FB_W;
+	*h = *twice ? g_h * 2 : (g_h < BMAPPLE3_FB_H ? g_h : BMAPPLE3_FB_H);
+}
+
+static int grafex_copy(void)
+{
+	int w, h, twice, x, y;
+	uint16_t black, white;
+	if (!g_have)
+		return FALSE;
+	current_view(&w, &h, &twice);
+	black = to565(0x000000, bmapple3_palette());
+	white = to565(0xffffff, bmapple3_palette());
+	for (y = 0; y < (twice ? h / 2 : h); y++) {
+		const uint8_t *s = g_dots + (size_t) y * g_w;
+		uint16_t *dst = fb + (size_t) y * (twice ? 2 : 1) * fb_pitch;
+		for (x = 0; x < w; x++)
+			dst[x] = s[x] ? white : black;
+		if (twice)
 			memcpy(dst + fb_pitch, dst, (size_t) w * sizeof *dst);
 	}
+	return TRUE;
 }
 
-/* How many of the picture's pixels at the bottom are drawn over (osd.c's
-   notification). */
-#define OVERLAY_PIXELS 48
-
-void bmtrs80_screen_dirty_bottom(void)
+/* The core draws a new picture each frame: all of it is copied, each line
+   twice. */
+int bmapple3_screen_copy(int force)
 {
-	bottom_dirty = TRUE;
-}
-
-int bmtrs80_screen_copy(int force)
-{
-	if (fb == NULL || surface == NULL)
+	const uint8_t *src = a3_screen();
+	int x, y, w, h, twice;
+	(void) force;
+	if (fb == NULL)
 		return FALSE;
-	if (force || updated) {
-		updated = FALSE;
-		copy_lines(0, surface->h);
-		bottom_dirty = FALSE;
+	/* the picture's size changed (the Grafex shown, or its mode set) */
+	fetch_grafex();
+	current_view(&w, &h, &twice);
+	if (w != view_w || h != view_h) {
+		view_w = w;
+		view_h = h;
+		bmapple3_video_settings_changed();
 		return TRUE;
 	}
-	if (bottom_dirty) {
-		int lines = OVERLAY_PIXELS / scale_y();
-		copy_lines(surface->h > lines ? surface->h - lines : 0, surface->h);
-		bottom_dirty = FALSE;
+	if (grafex_copy())
+		return TRUE;
+	make_colours();
+	for (y = 0; y < A3_SCREEN_H; y++) {
+		const uint8_t *s = src + (size_t) y * A3_SCREEN_W;
+		uint16_t *dst = fb + (size_t) y * 2 * fb_pitch;
+		for (x = 0; x < A3_SCREEN_W; x++)
+			dst[x] = colours[s[x] & 31];
+		memcpy(dst + fb_pitch, dst, A3_SCREEN_W * sizeof *dst);
 	}
-	return FALSE;
+	return TRUE;
 }
 
-void bmtrs80_screen_view(int *w, int *h, double *aspect)
+void bmapple3_screen_dirty_bottom(void)
 {
-	if (surface == NULL) {
-		*w = 640;
-		*h = 480;
-	} else {
-		*w = surface->w > BMTRS80_FB_W ? BMTRS80_FB_W : surface->w;
-		*h = surface->h * scale_y();
-		if (*h > BMTRS80_FB_H)
-			*h = BMTRS80_FB_H;
-	}
+}
+
+void bmapple3_screen_view(int *w, int *h, double *aspect)
+{
+	int twice;
+	fetch_grafex();
+	current_view(w, h, &twice);
 	*aspect = 4.0 / 3.0;
 }

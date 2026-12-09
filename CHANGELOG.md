@@ -1,40 +1,79 @@
 # Changelog
 
-## 0.1.0 – 2026-11-28
+## 0.1.0 – 2026-12-09
 
-The first BMTRS80: SDLTRS on the Pi, from BMTI994A 0.2.0.
+The first BMApple3: an Apple III on the Pi, from BMTRS80 0.1.0. There is no
+standalone Apple III emulator to wrap, so BMApple3 has its own core
+(src/apple3): MAME's Apple /// driver (BSD 3-Clause, Nathan Woods and R.
+Belmont) ported onto GSSquared's 6502 and floppy disk code (GPL 3, Jawaid
+Bazyar).
 
-- The TRS-80 Model I, III, 4 and 4P, and SDLTRS's clones, with SDLTRS
-  (Codeberg, BSD 2-Clause) built unmodified against BMTRS80's own SDL 1.2
-  layer
-- The Model 4P on SDLTRS's free boot ROM, with no ROM file: it starts
-  LS-DOS 6.3.1 from a disk the user puts on the card
-- The Model I, III and 4 from the user's ROMs, as files or as MAME's chips,
-  put together into SDLTRS's files when it starts
-- Each model starts its own DOS by itself: LDOS 5.3.1 for the Model I,
-  III and 4 (in its Model III mode, where most software runs; on the card:
-  Roy Soltoff and William Schroeder let anyone redistribute it), LS-DOS
-  6.3.1 for the 4P (the user's)
-- Each model at its real speed, kept by the Z80's own cycles: a Model 4
-  in its Model III mode ran twice as fast, from the start or after a
-  reset (SDLTRS kept the 60 Hz timer's wait after switching to 30 Hz),
-  and SDLTRS's whole millisecond timer ticks made the Model 4 4% fast
-- Disks, Start in BASIC: drive :0 emptied and the TRS-80 started again in
-  BASIC; Put the Model's DOS in Drive :0 (`auto_dos`) turns the DOS off
-- A Model I, III or 4 with no DOS in drive :0 goes to BASIC (Break is
-  held for it as it starts) instead of waiting for a disk: a blank screen
-  on the Model I, "Diskette?" on the Model III and 4
-- Floppy disks in drives :0 to :3, programs (.cmd), cassettes, ten saved
-  states, all from the menu (F12) or the web UI; SDLTRS's own menu (F7)
-  for the rest, its settings kept in bmtrs80.t8c
-- The menu in the Model 4's characters, green on black; the monitor as it
-  is drawn, or green, amber or white
-- USB gamepads and GPIO joysticks as the TRS-80's joystick, USB mice as
-  SDLTRS's mouse
-- Tested in the PC simulator: the Model 4P's boot ROM; LS-DOS 6.3.1 started,
-  listing and writing a disk; the Model I's and III's BASIC (with the
-  user's MAME ROMs); the menu, settings, saved states, USB sticks and the
-  web UI's requests. Run on a Pi 5 8GB and a Pi 4 Model B 4GB by the
-  user: the Model I, III, 4 and 4P (LS-DOS on the free boot ROM), LDOS,
-  games (Sea Dragon, Eliminator, Zaxxon), Start in BASIC, each at 100% of
-  its speed, Wi-Fi and the web UI
+- The Apple III with 128, 256 or 512K: banked memory, the 6502's extended
+  indirect addressing and movable zero page, the two 6522s, the 6551, the
+  MM58167 clock, the keyboard (AY-3600), the bell and the 6-bit DAC
+- All six video modes (40 and 80 column text in SOS's character set, and
+  the 280, 560 and 140 dot graphics), drawn as MAME draws them, a line at
+  a time, so a mode changed partway down the screen shows there
+- The clock chip's interrupts (to the second 6522) and the 6522's timer 2
+  counting the screen's lines, as MAME has them
+- The built-in drive (.D1) and three external ones (.D2 to .D4): 140K
+  images (.dsk, .do, .po; a .dsk's sector order told by its contents) and
+  .woz, written back to the image when the drive stops
+- The slots: the CFFA 2.0 CompactFlash card (two hard disks: raw images or
+  MAME's uncompressed .chd, read and written in place),
+  the ThunderClock Plus, PCPI's Applicard (CP/M on a Z80: superzazu's, MIT),
+  from the menu or slot1= to slot4=
+- MAME's other Apple III cards: the Focus Drive (IDE) and CMS SCSI II hard
+  disk cards, the Titan /// Plus II (Apple II
+  emulation; not the //e card, so the IIe startup disk's //e mode stays
+  black, as on MAME), Microsoft's SoftCard ///
+  (CP/M), the Mockingboard (two AY-3-8910s, written fresh), the Apple II
+  Mouse Card (its 68705, written fresh) and the Grafex-32 (a uPD7220,
+  written fresh; F10 shows its screen)
+- The serial port: to a file (serial=printer), to a TCP server
+  (tcp:HOST:PORT) or waiting for one (listen:PORT, for ADTPro: its Apple
+  III client receives whole disks)
+- Saved states: ten slots in the menu (states/), the whole machine with
+  its cards; the web UI loads them too
+- The user's ROMs: apple3.rom and the cards', from MAME's sets (roms/README.txt);
+  Rob Justice's SOSHDBOOT (rom=soshdboot.bin) reaches the CFFA card
+- F11 is RESET (Ctrl-F11 CTRL-RESET); Caps Lock is ALPHA LOCK; the Alt
+  keys are Open and Solid Apple; a gamepad or GPIO joystick is the
+  joystick, in both ports (A and B)
+- A disk written in a format a .dsk can't hold (a test disk, copy
+  protection) is saved as a .woz beside it
+- PC simulator tests: the boot ROM, SOS, Business BASIC, BOS, the system
+  demonstrations, System Utilities (.dsk and .woz), writing to floppy and
+  hard disks, CP/M, the serial port, games (Chomp, Sandman with the
+  joystick, Tic-Tac-Toe), Apple's dealer diagnostics (ROM, RAM, disk,
+  video, keyboard, making test disks) and Confidence program (machine
+  configuration, memory, disk and video tests); screens checked against
+  MAME's, pixel for pixel; saved states (SOS loading, BASIC, CP/M)
+- Known differences from MAME: the diagnostics' DAC tone plays about 20%
+  higher; the Confidence program's check of the second 6522's shift
+  register fails (docs/USER_GUIDE.md, How close it is to a real Apple III)
+
+### Tested
+
+- Raspberry Pi 5 (8 GB): SOS, Business BASIC, games and Apple's
+  diagnostics at full speed, with sound; disks changed; Wi-Fi,
+  the web UI and the menu; with the CFFA's hard disk, the Mockingboard,
+  the Grafex (F10 switches screens), the Titan's startup menu and the
+  SoftCard ///'s CP/M in the slots, still at full speed
+- In the PC simulator only so far: saved states, MAME .chd hard disks, and
+  the Focus Drive, CMS SCSI II and Mouse cards. For the cards added from
+  MAME after the CFFA, ThunderClock and Applicard, against MAME 0.281: the
+  Titan's menus and the SoftCard's CP/M screens are identical; the
+  Grafex's picture of a test sequence is identical dot for dot; the Mouse
+  Card's firmware reads the mouse; the CMS SCSI firmware reads and writes
+  blocks (on MAME it runs away on the Apple III); the Focus Drive's says
+  "no device", as on MAME. No Apple III software for the Mockingboard,
+  mouse, Focus Drive, CMS card or Grafex has been tried.
+- Not yet tried: the Pi 4, Pi 3, Pi 2 and Pi Zero; the serial port's
+  listen:PORT (ADTPro) on a Pi
+
+## Earlier
+
+BMApple3 started from BMTRS80 0.1.0, which came from BMTI994A and the rest
+of the family (BMAtariST, BMApple2, BMCoco, BMA800XL, BMC64): their
+history is in git.

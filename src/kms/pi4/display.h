@@ -17,11 +17,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // The direct display driver's picture: two 32-bit pixel buffers in the
 // ARM's memory, shown in turn as one HVS plane, scaled to its place on the
-// screen by the HVS (hvs.h). BMTRS80 draws a frame into the buffer not
+// screen by the HVS (hvs.h). BMApple3 draws a frame into the buffer not
 // on screen, then flips.
 //
 // Sources:
@@ -36,8 +36,8 @@
 //    them while it waits for a frame.
 //
 
-#ifndef BMTRS80_KMS_PI4_DISPLAY_H_
-#define BMTRS80_KMS_PI4_DISPLAY_H_
+#ifndef BMAPPLE3_KMS_PI4_DISPLAY_H_
+#define BMAPPLE3_KMS_PI4_DISPLAY_H_
 
 #include "hvs.h"
 #include "modeset.h"

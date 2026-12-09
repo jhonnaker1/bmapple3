@@ -1,217 +1,234 @@
-# BMTRS80 User Guide
+# BMApple3 User Guide
 
-BMTRS80 turns a Raspberry Pi into a Radio Shack TRS-80: a Model I, Model
-III, Model 4 or Model 4P. It runs the SDLTRS emulator on the bare hardware,
-so it starts in a couple of seconds and can be switched off at any time.
+BMApple3 turns a Raspberry Pi into an Apple III. It runs its own Apple III
+emulator, ported from MAME's, on the bare hardware, so it starts in a
+couple of seconds and can be switched off at any time.
 
 ## The SD card
 
 | File or folder   | What it is                                                  |
 |------------------|-------------------------------------------------------------|
-| `kernel8-rpi4.img`, `kernel_2712.img`, `kernel8-32.img`, `kernel7.img`, `kernel.img` | BMTRS80 for the Pi 4 and Pi 400, the Pi 5, 500 and 500+, the Pi 3 and Zero 2 W, the Pi 2, and the Pi Zero and Zero W |
+| `kernel_2712.img`, `kernel8-rpi4.img`, `kernel8-32.img`, `kernel7.img`, `kernel.img` | BMApple3 for the Pi 5, 500 and 500+, the Pi 4 and Pi 400, the Pi 3 and Zero 2 W, the Pi 2, and the Pi Zero and Zero W |
 | `bootcode.bin`, `start.elf`, `fixup.dat`, `start4.elf`, `fixup4.dat`, `armstub8-rpi4.bin`, `*.dtb`, `overlays/` | Raspberry Pi firmware |
 | `config.txt`     | Raspberry Pi firmware settings: the display mode            |
-| `cmdline.txt`    | BMTRS80's options (see Options)                             |
-| `bmtrs80.cfg`    | Settings changed in BMTRS80's menu (written by BMTRS80)     |
-| `bmtrs80.t8c`    | SDLTRS's settings: the model, the disks, the ROM files and the rest (written the first time, and by Keep These Settings or SDLTRS's menu) |
-| `roms/`          | The TRS-80's ROMs: yours (see The ROMs)                     |
+| `cmdline.txt`    | BMApple3's options (see Options)                            |
+| `bmapple3.cfg`   | Settings changed in BMApple3's menu (written by BMApple3)   |
+| `roms/`          | The Apple III's boot ROM and the cards' ROMs: yours (see The ROMs) |
 | `disks/`         | Floppy disk images                                          |
-| `programs/`      | Programs (`.cmd`)                                           |
-| `cassettes/`     | Cassette images                                             |
-| `harddisks/`     | Hard disk images                                            |
-| `states/`        | Saved states                                                |
-| `printer/`       | What the TRS-80 prints                                      |
+| `harddisks/`     | Hard disk images, for the CFFA 2.0 card                     |
+| `states/`        | Saved states (`state0.a3s` to `state9.a3s`)                 |
+| `printer/`       | What the Apple III sends to its serial port, with `serial=printer` |
 | `firmware/`      | Wi-Fi firmware                                              |
-| `licenses/`      | The licences of the software in BMTRS80                     |
+| `licenses/`      | The licences of the software in BMApple3                    |
 
-SDLTRS writes to a disk image as the TRS-80 writes to the disk, and
-BMTRS80 pushes everything out to the card every second, so the Pi can be
-switched off at any time (give it a few seconds after saving).
+Disk writes go to the image on the card a moment after the drive stops,
+so the Pi can be switched off at any time (give it a few seconds after
+saving).
 
 ## The ROMs
 
-The Model I, III and 4 start from Tandy's ROMs, with Microsoft's BASIC in
-them. They are copyrighted, so they aren't on the card. Copy yours to the
-`roms` folder; [ROMS.txt](ROMS.txt) (also `roms/README.txt` on the card)
-says which files. MAME's `trs80l2` and `trs80m3` sets work as they are,
-unzipped: BMTRS80 puts their chips together into SDLTRS's `level2.rom`
-and `model3.rom` when it starts.
+The Apple III starts from Apple's 4K boot ROM. It is copyrighted, so it
+isn't on the card: copy `apple3.rom` (in MAME's `apple3.zip`) to the
+`roms` folder. Without it BMApple3 says so on the screen and opens the
+menu. The cards for the slots have ROMs of their own, which go in the same
+folder; [ROMS.txt](ROMS.txt) (also `roms/README.txt` on the card) lists
+them all and the MAME sets they are in.
 
-A model without its ROM starts SDLTRS's stand-in, which says so.
-
-The Model 4P needs no ROM file: SDLTRS has a free boot ROM for it, written
-by Peter Cervasio for xtrs, which starts LS-DOS 6.3.1 from the disk in
-drive :0.
-
-The first time BMTRS80 starts, it is a Model I if `level2.rom` is there,
-and otherwise a Model 4P.
-
-## Disk operating systems
-
-Each model starts its own DOS by itself. When drive :0 is empty, or holds
-another model's DOS after *Machine*, *Model*, BMTRS80 puts the model's DOS
-in it from the `disks` folder:
-
-| Model     | DOS in drive :0 |
-|-----------|-----------------|
-| Model I   | LDOS 5.3.1 for the Model I (`ld1-531.dsk`, on the card) |
-| Model III | LDOS 5.3.1 for the Model III (`ld3-531.dsk`, on the card) |
-| Model 4   | LDOS 5.3.1 for the Model III (`ld3-531.dsk`), in the Model 4's Model III mode |
-| Model 4P  | LS-DOS 6.3.1 (`ld4-631.dsk`) |
-
-Roy Soltoff and William Schroeder let anyone redistribute LDOS and LS-DOS
-([Tim Mann's site](https://tim-mann.org/misosys.html)). LS-DOS 6.3.1 isn't
-on the card, as its disk also has Microsoft's Model 4 BASIC: get the
-"Model 4 disk image" (`ld4-631.zip`) there and unzip `ld4-631.dsk` into
-the `disks` folder.
-
-To start in BASIC instead, choose *Disks*, *Start in BASIC*: drive :0 is
-emptied and the Model I, III or 4 starts again in BASIC (switching it off
-and on keeps it there; a reboot or a new model puts the DOS back). To
-never have a DOS put in, turn *Disks*, *Put the Model's DOS in Drive :0*
-off (`auto_dos=0`). The 4P has no BASIC in its ROM.
-
-Their dates end in 2011: type a date before 2012 when LS-DOS asks (LDOS
-takes the Pi's clock and shows 2026 as 1926). Without a DOS for the model,
-the Model I, III and 4 go to BASIC (BMTRS80 holds Break as they start).
-
-Most TRS-80 software, games included, is for the Model I and III, and the
-Model 4 runs it in its Model III mode, under LDOS. LS-DOS 6 can't read
-those disks (it says `[No Disk]`): for Model 4 software, put `ld4-631.dsk`
-in the Model 4's drive :0, or use the 4P. The 4P runs only Model 4
-software here (a Model III disk needs Tandy's `MODELA/III` on it).
-
-## Models
-
-*Machine*, *Model* in the menu switches between the Model I, III, 4 and
-4P; the TRS-80 starts afresh as the new model. *Keep These Settings* saves
-the model (and the disks, and everything else SDLTRS knows) in
-`bmtrs80.t8c` for the next boot.
-
-- **Model I**: Level II BASIC, 64x16 characters, with its Expansion
-  Interface's disk controller. With no disk in drive :0, a Model I waits
-  for one with a blank screen unless Break is held as it starts: BMTRS80
-  holds it for it, and it goes to BASIC (press Enter at *MEMORY SIZE?*).
-- **Model III**: its BASIC, or a disk in drive :0. With no disk there it
-  would ask *Diskette?* and wait; BMTRS80 holds Break for it, as for the
-  Model I, and it asks *Cass?* (Enter is fine), then *Memory Size?*.
-- **Model 4**: starts from the Model III's ROM, as a real one does, and
-  runs Model III software or the Model 4's own (LS-DOS 6, 80x24
-  characters).
-- **Model 4P**: the boot ROM starts the disk in drive :0.
-
-SDLTRS's menu (F7, or *SDLTRS's Menu* in BMTRS80's) has the rest: the
-memory, the clones (the EACA Video Genie, Genie III and others, the LNW80,
-the CP-500...), the hi-res graphics boards, the character sets, the
-colours, hard disks and more.
+`rom=` in `bmapple3.cfg` starts the Apple III from another boot ROM in the
+`roms` folder: `rom=soshdboot.bin` is Rob Justice's SOSHDBOOT, which
+starts SOS from a hard disk.
 
 ## Disks
 
-*Disks* in the menu has the four floppy drives, :0 to :3: *Insert a
-Disk...* and choose an image: JV1, JV3 or DMK, named `.dsk` or `.dmk`. The
-TRS-80 starts from the disk in drive :0 (switch it off and on, or press
-F10, after putting one in). Hard disk images (`.hdv`) are in SDLTRS's menu
-(F7).
+SOS and the Apple III's software are Apple's and others', so there are no
+disks on the card. Copy your disk images to the `disks` folder: 140K
+images (`.dsk`, `.do`, `.po`, `.nib`) or bit-stream images (`.woz`, which
+also hold copy-protected disks). A `.dsk` can be in DOS or ProDOS sector
+order: BMApple3 tells which from what is on it. Many disks are on
+[apple3.org](https://www.apple3.org/) and in the
+[Asimov archive](https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/apple3/).
 
-A disk image that is read only on the card is a write protected disk.
+*Disks* in the menu has the four drives: **.D1**, the Apple III's
+built-in drive, and the external **.D2** to **.D4**. Choose one, then
+*Insert a Disk...* and an image, or *Eject*. The Apple III starts SOS from
+the disk in .D1: *Start from the Disk in .D1* (or *Switch the Apple III
+Off and On*) after putting one in. With no disk in .D1 it says RETRY.
 
-## Programs and cassettes
+The Apple III writes to a disk as to a real one, and the image on the card
+is updated when the drive stops. *Write-Protect Disks Put In* makes the
+disks inserted from then on write-protected, as does an image that is
+read only on the card. A disk written in a format a 140K image can't hold
+(a test disk, a copy-protected one) is saved as a `.woz` beside it, which
+the drive then uses; the log says so.
 
-*Programs and Cassettes*: *Run a Program (.cmd)* loads a TRS-80 program
-into memory and runs it, without a disk. *Insert a Cassette* puts a
-cassette image (`.cas`, `.cpt` or `.wav`) in the recorder, for the TRS-80
-to `CLOAD` (or `SYSTEM`) from.
+## Hard disks
 
-## USB sticks
+The CFFA 2.0 CompactFlash card gives the Apple III two hard disks. Its
+images are raw images of 512-byte sectors (`.hdv`, `.po`, `.img`, `.hd`),
+or MAME's `.chd` hard disk images if they aren't compressed (MAME's
+`chdman createhd` makes them so), read and written as MAME does. They go
+in the `harddisks` folder: *Disks*, *Hard Disk 1* (or *2*), *Choose an
+Image...*. If no slot has a CFFA card yet, choosing an image puts one in
+slot 1. The card's ROM, `cffa20ee02.bin`, must be in `roms`.
 
-Disk images, programs and cassettes can also be on USB sticks (FAT32 or
-FAT16, up to three). While one is plugged in, the card's top folder in the
-menu's file browser has a folder for it: **USB:** for the first stick
-plugged in, then **USB2:** and **USB3:**. Go into it to choose a file on
-the stick; **..** at its top goes back to the card. A stick plugged in
-while the browser shows the card's top folder appears once the folder is
-opened again.
+A compressed `.chd` (as most are when downloaded) is made an
+uncompressed one, or a raw image, with MAME's `chdman`:
 
-A program is read into memory when it is run, so it stays there when the
-stick is pulled out. Pulling a stick out takes the disks loaded from it
-out of their drives.
+```
+chdman copy -c none -i apple3.chd -o apple3-uncompressed.chd
+chdman extracthd -i apple3.chd -o apple3.hdv
+```
 
-## Saved states
+SOS reaches a hard disk through a driver for the card in its
+`SOS.DRIVER` file, added with the System Configuration Program. Rob
+Justice's SOSHDBOOT boot ROM (`rom=soshdboot.bin`, in MAME's `apple3.zip`)
+starts SOS from a hard disk itself, with no floppy, if the disk has SOS's
+hard disk boot blocks and files on it. It goes to the hard disk only with
+ALPHA LOCK up (Caps Lock off) when the Apple III is switched on; with it
+down (as BMApple3 starts) it starts from .D1 as the usual ROM does. Turn
+off *Alpha Lock* under *Machine*, then *Switch the Apple III Off and On*.
 
-*Save State* keeps the whole machine (its memory, chips and CPU, and the
-names of the disks in its drives) in one of ten slots, in the card's
-`states` folder; *Load State* brings it back exactly as it was.
+## The machine
+
+*Machine* in the menu has:
+
+- **Memory**: 128K, 256K or 512K (256K to start with).
+- **Slot 1** to **Slot 4**: a card in each, or none:
+  - **CFFA 2.0 CompactFlash**: two hard disks (above);
+  - **ThunderClock Plus**: a clock card, with the Pi's time (from the
+    network, see below);
+  - **PCPI Applicard (CP/M)**: a Z80 card with its own memory, for CP/M:
+    start PCPI's CP/M boot disk from .D1;
+  - **Focus Drive (IDE)** and **CMS SCSI II (hard disks)**: other hard
+    disk cards, each with two hard disks as the CFFA has (only one hard
+    disk card at a time);
+  - **Titan /// Plus II**: adds a 128K language card and Apple II
+    game I/O to the Apple III's Apple II emulation (start Apple's Apple II
+    emulation disk). The Titan III Plus IIe startup disk found online is
+    for the later //e card, which isn't emulated here or on MAME: its menu
+    shows, but START APPLE //e EMULATION leaves a black screen;
+  - **Microsoft SoftCard /// (CP/M)**: a Z80 card; start its CP/M disk
+    from .D1;
+  - **Mockingboard (sound)**: two AY-3-8910 sound chips, heard with the
+    Apple III's own sound;
+  - **Apple II Mouse Card**: the USB mouse, for software that looks for
+    the card;
+  - **Grafex-32 (graphics, F10)**: a uPD7220 graphics card with a screen
+    of its own: F10 shows it in place of the Apple III's, and F10 again
+    goes back. No software for it is known to survive, so it is there for
+    programs of your own.
+
+  These last six are MAME's; they have been tried only in the PC
+  simulator so far, against MAME (see the CHANGELOG).
+
+  Each needs its ROM in the `roms` folder; without it the menu says which
+  file is missing and the slot stays empty.
+- **Serial Port**: where the Apple III's serial port goes (below).
+- **Boot ROM**: which boot ROM is in use.
+- **Alpha Lock (Caps Lock)**: the ALPHA LOCK key's state.
+- **Turbo (as fast as it goes)**: runs the Apple III as fast as the Pi
+  can, for long jobs.
+
+A change of memory or card starts the Apple III afresh.
+
+## The serial port
+
+The Apple III's serial port (a 6551) sends and receives at the speed the
+Apple III sets. *Machine*, *Serial Port* (or `serial=` in `bmapple3.cfg`)
+says where it goes:
+
+| Setting           | What it does |
+|-------------------|--------------|
+| `none`            | Nothing (to start with) |
+| `printer`         | What the Apple III sends goes to `printer/serial.txt` on the card, as to a serial printer (SOS's `.PRINTER`) |
+| `tcp:HOST:PORT`   | Connects to a server over the network, which then talks to the serial port |
+| `listen:PORT`     | Waits for a connection on the Pi's PORT |
+
+[ADTPro](https://adtpro.com/) transfers disks between a computer and the
+Apple III over the serial port. With `serial=listen:PORT`, ADTPro's
+*Serial IP* setting connects to the Pi's address and PORT. Start the
+Apple III from ADTPro's SOS client disk (`ADTPROSOS`, in ADTPro's `disks`
+folder); it lists the server's folder and receives whole disks into a
+drive (*R*, the file's name, the drive). This has been tried in the PC
+simulator, not yet on a Pi.
 
 ## The menu
 
 **F12** (or a gamepad's Home, or Select and Start together) opens the menu,
-and the TRS-80 stops while it's open. The arrow keys (or the D-pad) move,
-**Enter** (or A) chooses, **Esc** (or B) goes back, and F12 again closes it.
+and the Apple III stops while it's open. The arrow keys (or the D-pad)
+move, **Enter** (or A) chooses, **Esc** (or B) goes back, and F12 again
+closes it.
 
 | Item          | What it has |
 |---------------|-------------|
-| Disks         | Drives :0 to :3: insert, eject; Start in BASIC; whether the model's DOS goes in drive :0 |
-| Programs and Cassettes | Run a program, insert or take out a cassette |
-| Save State, Load State | Ten slots |
-| Reset         | The reset button |
-| Switch the TRS-80 Off and On | Starting it afresh |
-| Machine       | The model, its ROM, turbo, SDLTRS's menu, Keep These Settings |
-| SDLTRS's Menu | SDLTRS's own menu (F7) |
-| Joystick      | What the TRS-80's joystick is |
-| Video         | Screen size, CRT effect, smooth scaling, disk lights, the monitor's colour |
+| Disks         | Drives .D1 to .D4: insert, eject; the two hard disks; start from .D1; write-protect disks put in |
+| Reset (CTRL-RESET) | CTRL-RESET: the Apple III starts again from its disk |
+| Switch the Apple III Off and On | Starting it afresh |
+| Save State, Load State | Ten slots for the whole Apple III (see Saved states) |
+| Machine       | Memory, the slots, the serial port, ALPHA LOCK, turbo |
+| Joystick      | What moves the Apple III's joystick |
+| Video         | Screen size, resolution, CRT effect, smooth scaling, disk lights, the monitor |
 | Sound         | Volume, HDMI or the headphone jack |
 | Network       | Ethernet or Wi-Fi, the web UI |
 | About         | Versions, the machine, the display, how fast the emulation runs |
+| Reboot, Shut Down | The Pi |
 
 The menu's last line shows how fast the emulation runs, as a percentage of
-the real machine's speed. Under 100% the Pi can't keep up. *Turbo* runs it
-as fast as the Pi can.
+the real machine's speed. Under 100% the Pi can't keep up.
 
-BMTRS80's settings are kept in `bmtrs80.cfg`, SDLTRS's in `bmtrs80.t8c`.
+BMApple3's settings are kept in `bmapple3.cfg`.
+
+### Saved states
+
+*Save State* keeps the whole Apple III (its memory, processor, chips,
+cards, and where each drive's head is) in one of ten slots, the files
+`states/state0.a3s` to `state9.a3s`; *Load State* takes it back to that
+moment. A state has the names of the disks that were in the drives and
+on the CFFA card, not the disks themselves: loading it puts the same
+images back as they are now (their changes are written to them when the
+state is saved). A state also brings back the memory size and the cards
+it was saved with (whose ROMs must be in `roms`). States are for the
+BMApple3 version that saved them; another version refuses them.
+
+A state can be loaded from the web UI too (clicking it).
 
 ## Keyboard
 
-The keys are SDLTRS's: the TRS-80's keys are where an American keyboard
-has them, letters, digits and symbols typed as they are.
+The Apple III's keys are where an American keyboard has them: letters,
+digits and symbols are typed as they are.
 
-| Key           | On the TRS-80                                            |
-|---------------|----------------------------------------------------------|
-| Esc           | Break                                                    |
-| Home, Delete  | Clear                                                    |
-| Arrow keys    | The arrow keys                                           |
-| Insert        | _ (underscore)                                           |
-| F1 to F3      | The Model III and 4's F1 to F3; on a Model I, F1 to F4 are _ \ ] ^ |
-| Left Ctrl     | Ctrl (Model 4), Clear (Model III)                        |
-| Numeric keypad | The joystick (8 up, 2 down, 4 left, 6 right, 0 fire)    |
-| F7            | SDLTRS's menu                                            |
-| F10           | The reset button; Shift+F10 switches it off and on       |
-| F11           | SDLTRS's list of its keys                                |
-| F12           | BMTRS80's menu                                           |
+| Key            | On the Apple III                                         |
+|----------------|----------------------------------------------------------|
+| Arrow keys, Escape, Tab, Return | The Apple III's                         |
+| Backspace, Delete | The Apple III's DELETE                                  |
+| Caps Lock      | ALPHA LOCK: a locking key, as on the Apple III, on to start with |
+| Left Alt (or Windows key) | Open Apple                                    |
+| Right Alt (or Windows key) | Solid Apple                                  |
+| Numeric keypad | The Apple III's numeric keypad                           |
+| F10            | The Grafex-32 card's screen, or the Apple III's again    |
+| F11            | RESET; Ctrl+F11 is CTRL-RESET                            |
+| F12            | BMApple3's menu                                          |
 
-F8 and F9 (SDLTRS's quit and full screen) do nothing on the Pi. The power
-key (a Pi 400's Fn+F10) shuts down.
+The power key (a Pi 400's Fn+F10) shuts down.
 
 ## Joystick
 
-SDLTRS emulates an Alpha Products joystick. *Joystick* in the menu sets
-what moves it:
+The Apple III has two analog joystick ports, A and B. *Joystick* in the
+menu sets what moves them (both together; programs read one or the other,
+and Sandman reads port A):
 
-- **USB Gamepad 1** or **2**: the left stick or D-pad moves; A or B fires.
-- **GPIO Joystick 1** or **2**: a joystick wired to the GPIO header (below).
+- **USB Gamepad 1** or **2**: the left stick or D-pad moves; A and B are
+  the joystick's two buttons.
+- **GPIO Joystick 1** or **2**: a joystick wired to the GPIO header
+  (below). Its fire button is the first button.
+- **None**.
 
-The numeric keypad moves it too. A gamepad's other buttons are keys games
-ask for:
-
-| Gamepad button     | TRS-80                              |
-|--------------------|-------------------------------------|
-| A, B               | Fire                                |
-| X                  | Space                               |
-| Y, Start           | Enter                               |
-| Home, Select+Start | BMTRS80's menu                      |
+A D-pad or a switch joystick moves the stick all the way; an analog stick
+moves it in between. Home, or Select and Start together, opens the menu.
 
 **Joysticks on the GPIO header**: set `gpio_joysticks=1` in `cmdline.txt`,
 then reboot. The wiring is BMC64's "GPIO Config 1". The pins are active low
-(each switch connects the pin to ground) and BMTRS80 turns on the Pi's
+(each switch connects the pin to ground) and BMApple3 turns on the Pi's
 pull-ups:
 
 | Signal | Joystick 1 (GPIO) | Joystick 2 (GPIO) |
@@ -227,28 +244,29 @@ gamepad's D-pad and A do. Ground is on pins 6, 9, 14, 20, 25, 30, 34 or 39
 of the header. These are digital (switch) joysticks, like an Atari-style
 stick.
 
-## Mouse
-
-A USB mouse is SDLTRS's emulated mouse, for programs that use it through
-SDLTRS's mouse driver (`xtrsmous`).
-
 ## Display
 
-SDLTRS draws the screen as the TRS-80 does: 64x16 characters on the Model
-I and III, 80x24 on the Model 4, and its graphics. Its lines are shown
-twice, filling a 4:3 screen as a TRS-80's monitor did. `config.txt` sets
-the display to 720p at 60 Hz; on a Pi 4 or 5 BMTRS80 sets it to 60 Hz
-itself (see [PI4.md](PI4.md)). SDLTRS keeps to the Pi's clock and the
-picture is shown as soon as it is drawn.
+The Apple III's picture is 560 by 192 dots; its lines are shown twice,
+filling a 4:3 screen as its monitor did. `config.txt` sets the display to
+720p at 60 Hz; on a Pi 4 or 5 BMApple3 sets it to 60 Hz itself (see
+[PI4.md](PI4.md)), close to the Apple III's 59.94.
 
-*Video*, *Monitor* shows the picture as SDLTRS draws it (white on black
-unless its menu says otherwise), or as a green, amber or paper white
-monitor. *Show Disk Lights* turns SDLTRS's disk drive lights at the bottom
-of the screen on and off.
+*Video*, *Monitor* shows the colours (as on a colour monitor, the Apple
+III's 16 colours) or a green, amber or white monitor. *Show Disk Lights*
+shows which drive is running at the bottom of the screen.
+
+## USB sticks
+
+Disk images can also be on USB sticks (FAT32 or FAT16, up to three). While
+one is plugged in, the card's top folder in the menu's file browser has a
+folder for it: **USB:** for the first stick plugged in, then **USB2:** and
+**USB3:**. Go into it to choose a file on the stick; **..** at its top
+goes back to the card. Pulling a stick out takes the disks loaded from it
+out of their drives.
 
 ## Networking and the web UI
 
-BMTRS80 can join your network over Ethernet or Wi-Fi and serve a web page
+BMApple3 can join your network over Ethernet or Wi-Fi and serve a web page
 for managing the SD card from any browser on the same network, so files can
 be copied to and from the Pi without taking the card out. It is the web UI
 from BMC64.
@@ -279,23 +297,23 @@ The web UI has:
 
 - **Dashboard**: the Pi's model, address, uptime, temperature, power and
   throttling warnings and free space on the card. Buttons to **Restart**
-  the TRS-80 (as switching it off and on), **Reboot** BMTRS80, **Shut
+  the Apple III (as switching it off and on), **Reboot** BMApple3, **Shut
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
   Web UI** until the next reboot.
 - **Files**: browse the SD card and USB sticks (a button for each drive
   while a stick is plugged in; reload the page after plugging one in);
   upload (or drag and drop) files into a folder, download, rename, delete,
-  and create folders. Clicking a disk image **starts it**: it goes in drive
-  :0 and the TRS-80 starts from it; a program (`.cmd`) is run, a cassette
-  goes in the recorder and a saved state (`.t8s`) is loaded.
-  `cmdline.txt`, `config.txt`, `bmtrs80.cfg`, `bmtrs80.t8c` and
-  `wpa_supplicant.conf` can be **edited** in the browser; changes take
-  effect after a reboot, and the previous version is kept as `.bak`.
+  and create folders. Clicking a disk image **starts it**: it goes in .D1
+  and the Apple III starts from it; clicking a saved state (`.a3s`) loads
+  it. `cmdline.txt`, `config.txt`,
+  `bmapple3.cfg` and `wpa_supplicant.conf` can be **edited** in the
+  browser; changes take effect after a reboot, and the previous version is
+  kept as `.bak`.
 
 Uploads can't overwrite `cmdline.txt`, `config.txt` or `wpa_supplicant.conf`
 (edit them instead), or anything in `firmware`. Everything else, including
-the kernels, can be replaced, so a new build of BMTRS80 can be uploaded and
+the kernels, can be replaced, so a new build of BMApple3 can be uploaded and
 started with **Reboot**. A mistake in `cmdline.txt` or `config.txt` can stop
 the Pi starting, and then needs the card in a computer (the `.bak` copy
 makes that easy).
@@ -304,22 +322,32 @@ The web UI is open to anyone on your network. To protect it with a PIN, set
 `webui_pin=1234` in `cmdline.txt`; the browser then asks for a user name
 (anything) and the PIN. To network without the web UI, set `webui=0`.
 
-The network also sets the Pi's clock, so files saved on the card get the
-right date and time. Set `timezone` to your offset from UTC in minutes, for
-example `timezone=600` for UTC+10.
+The network also sets the Pi's clock, which the Apple III's clock and the
+ThunderClock Plus show, and gives files saved on the card the right date
+and time. Set `timezone` to your offset from UTC in minutes, for example
+`timezone=600` for UTC+10.
 
 ## Options
 
 `cmdline.txt` is a single line of `name=value` options separated by spaces.
-BMTRS80's menu saves the options it changes to `bmtrs80.cfg`, one
+BMApple3's menu saves the options it changes to `bmapple3.cfg`, one
 `name=value` per line, and those win over `cmdline.txt`. Either file can be
-edited from the web UI. SDLTRS's own options are in `bmtrs80.t8c` (see
-SDLTRS's documentation for them).
+edited from the web UI.
 
 | Option              | Values                       | Default  | What it does |
 |---------------------|------------------------------|----------|--------------|
+| `disk1` to `disk4`  | a path on the card           | none     | The disks in .D1 to .D4 (Disks) |
+| `hd1`, `hd2`        | a path on the card           | none     | The CFFA card's hard disks (Disks, Hard Disk 1 and 2) |
+| `slot1` to `slot4`  | `cffa2`, `thclock`, `applicard`, `focusdrive`, `cmsscsi`, `titan3plus2`, `softcard3`, `mockingboard`, `mouse`, `grafex`, none | none | The card in each slot (Machine, Slot 1 to 4) |
+| `ram`               | `128`, `256`, `512`          | `256`    | The Apple III's memory in K (Machine, Memory) |
+| `rom`               | a file in `roms`             | `apple3.rom` | The boot ROM |
+| `serial`            | `none`, `printer`, `tcp:HOST:PORT`, `listen:PORT` | `none` | The serial port (Machine, Serial Port) |
+| `write_protect`     | `0`, `1`                     | `0`      | Disks put in are write-protected (Disks, Write-Protect Disks Put In) |
+| `joystick`          | `pad1`, `pad2`, `gpio1`, `gpio2`, `none` | `pad1` | What moves the joystick (Joystick) |
+| `gpio_joysticks`    | `0`, `1`                     | `0`      | Joysticks on the GPIO header |
+| `palette`           | `0` to `3`                   | `0`      | The monitor (Video, Monitor): colour, green, amber, white |
+| `disk_activity`     | `0`, `1`                     | `1`      | The disk lights (Video, Show Disk Lights) |
 | `aspect`            | number                       | `1.0`    | Multiplies the width of the picture |
-| `disk_activity`     | `0`, `1`                     | SDLTRS's | SDLTRS's disk drive lights (Video, Show Disk Lights) |
 | `scale`             | 0.1 to 1.0                   | `1.0`    | Height of the picture as a fraction of the screen (Video, Screen Size; less for a TV that cuts off the edges) |
 | `smooth`            | `0`, `1`                     | `0`      | Bilinear filtering instead of sharp pixels |
 | `crt_shader`        | `0`, `1`                     | `0`      | CRT look (scanlines) from BMC64 |
@@ -327,14 +355,10 @@ SDLTRS's documentation for them).
 | `crt_gpu`           | `0`, `1`                     | `1`      | Pi 4 and 5: the 3D GPU draws the smooth and CRT pictures; `0` has the ARM draw them (see [PI4.md](PI4.md)) |
 | `resolution`        | `auto`, `1920x1080`, `1280x720` | `auto` | Pi 5 only, with `video_driver=kms`: the display's resolution; `auto` keeps the one the firmware chose (the Pi 5's firmware ignores `hdmi_mode`) |
 | `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at 60 Hz; `hvs` leaves the mode set in `config.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
-| `palette`           | `0` to `3`                   | `0`      | The monitor (Video, Monitor): as SDLTRS draws it, green, amber, paper white |
 | `volume`            | 0 to 100                     | `100`    | Sound volume |
 | `audio_out`         | `auto`, `hdmi`, `headphones` | `auto`   | Where the sound goes (`auto`: HDMI, or the headphone jack if the display takes no sound) |
 | `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up (at least 40 on the Pi 5 and 32 on the Pi 4: a shorter one is raised to that, as their HDMI sound takes whole blocks) |
 | `task_time_us`      | microseconds                 | `1000` (Pi 4 and 5), `0` (older) | The least time the network, Wi-Fi and the web UI get each frame; `0` is one turn a frame |
-| `gpio_joysticks`    | `0`, `1`                     | `0`      | Joysticks on the GPIO header |
-| `auto_dos`          | `0`, `1`                     | `1`      | The model's DOS goes in drive :0 when it is empty (Disks, Put the Model's DOS in Drive :0) |
-| `joystick`          | `pad1`, `pad2`, `gpio1`, `gpio2`, `none` | `pad1` | What moves the TRS-80's joystick (Joystick) |
 | `enable_logging`    | `off`, `uart`, `file`        | `off`    | Where the log goes (see Logging) |
 | `network`           | `off`, `ethernet`, `wifi`    | `off`    | Networking (see Networking and the web UI) |
 | `webui`             | `0`, `1`                     | `1`      | Web UI when networking is on |
@@ -344,33 +368,53 @@ SDLTRS's documentation for them).
 
 ## Logging
 
-BMTRS80 logs what it is doing, which helps when something doesn't work:
-the version, the display and sound set up, the ROMs found and the files
-made from them, the model, devices coming and going, network status, and
-SDLTRS's own messages. Choose where it goes with `enable_logging` in
-`cmdline.txt`:
+BMApple3 logs what it is doing, which helps when something doesn't work:
+the version, the display and sound set up, the ROMs found, the disks and
+cards, devices coming and going, the serial port and network status.
+Choose where it goes with `enable_logging` in `cmdline.txt`:
 
 - **Off** (the default, also when `enable_logging` isn't set): no log.
 - **UART**: the serial port, GPIO14 TX and GPIO15 RX at 115200 baud
   (all boards, the Pi 5 too). Needs a USB serial adapter.
-- **File**: the serial port, and `bmtrs80.log` in the root of the SD
+- **File**: the serial port, and `bmapple3.log` in the root of the SD
   card. The file starts with what was logged since boot, is written to the
   card every few seconds (and is complete after a crash, a hang or
   switching off), and starts again at boot once it is over 1 MB. Download
   it from the web UI's file manager to send with a bug report. Writing it
   costs a little time, so switch it off once you have what you need.
 
+## How close it is to a real Apple III
+
+BMApple3's Apple III is MAME's, and MAME is what it is checked against:
+the boot ROM, SOS, Business BASIC, the System Utilities, games, CP/M on
+the Applicard, and Apple's dealer diagnostics and Confidence program,
+whose memory, disk, video and keyboard tests pass as they do on MAME, with
+their screens the same pixel for pixel. Where BMApple3 and MAME differ:
+
+- The diagnostics' sound test plays its tone about 20% higher than MAME
+  does (the bells are the same): the Apple III's speed while it draws the
+  screen is worked out differently.
+- The clock chip's time is the Pi's: setting it from the Apple III is
+  ignored, and its interrupts come as the Pi's clock ticks over.
+- The Confidence program's check of the second 6522's shift register
+  fails here and passes on MAME.
+- The Confidence program's disk switch test passes here; MAME's drive
+  never shows the disk going out, so MAME waits there.
+
+Without a real Apple III to compare, it isn't known which is right in
+these cases.
+
 ## Troubleshooting
 
-**SDLTRS's stand-in ROM says the ROM is missing**: copy that model's ROM
-to the `roms` folder (see [ROMS.txt](ROMS.txt)) and reboot. The log (see
-Logging) says what BMTRS80 made from the chips there.
+**"No boot ROM" on the screen**: copy `apple3.rom` to the `roms` folder
+(see [ROMS.txt](ROMS.txt)) and reboot.
 
-**A Model 4P says "Boot sector not found on disk"**: put LS-DOS (or
-another Model 4 disk) in drive :0 and switch it off and on.
+**The Apple III says RETRY**: there is no disk in .D1, or not one it can
+start from. Put a SOS boot disk in .D1 (*Disks*) and choose *Start from
+the Disk in .D1*.
 
-**LS-DOS asks for the date again and again**: LS-DOS 6.3.1's dates end in
-2011. Type an earlier one.
+**A card stays out of its slot**: its ROM isn't in `roms`; the menu and the
+log say which file it needs.
 
 **No picture**: uncomment `hdmi_safe=1` in `config.txt`. If that works, your
 display doesn't accept 720p at 60 Hz; try another `hdmi_mode`.
@@ -381,6 +425,9 @@ display doesn't accept 720p at 60 Hz; try another `hdmi_mode`.
 **Sound breaks up, or the menu's speed line is under 100%**: the Pi can't
 keep up. Try a faster Pi, and for the sound alone, raise `audio_buffer_ms`
 in `cmdline.txt`, e.g. to 100.
+
+**Letters come out in capitals only**: ALPHA LOCK is on, as it is when an
+Apple III starts. Press Caps Lock.
 
 **The keys type the wrong characters**: the keyboard map is for a US
 layout PC keyboard (see Keyboard).

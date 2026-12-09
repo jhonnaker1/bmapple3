@@ -19,7 +19,7 @@
 // start the web UI and network time. The TCP receive window per network
 // is from BMC64's viceapp.cpp.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 
 #include "network.h"
@@ -36,6 +36,7 @@
 #include <circle/net/socket.h>
 #include <circle/net/tcpconnection.h>
 #include <circle/netdevice.h>
+#include <circle/sched/scheduler.h>
 #include <circle/sched/task.h>
 #include <circle/string.h>
 #include <fatfs/ff.h>
@@ -50,7 +51,7 @@
 #include "host.h"
 
 static const char FromNetwork[] = "network";
-#define HOSTNAME "bmtrs80"
+#define HOSTNAME "bmapple3"
 #define FIRMWARE_PATH "SD:/firmware/"
 #define WPA_CONFIG "SD:/wpa_supplicant.conf"
 // TCP receive window, in segments. A larger window nearly doubles web UI
@@ -469,6 +470,41 @@ extern "C" int host_tcp_connect(const char *host, const char *port) {
     delete socket;
     return -1;
   }
+  return connection;
+}
+
+extern "C" int host_tcp_accept(int port) {
+  if (s_net == 0 || !s_net->IsRunning() || port <= 0 || port > 65535) {
+    return -1;
+  }
+  int connection = -1;
+  for (int i = 0; i < kMaxTcpConnections; i++) {
+    if (s_tcp[i].socket == 0) {
+      connection = i;
+      break;
+    }
+  }
+  if (connection < 0) {
+    return -1;
+  }
+  CSocket listener(s_net, IPPROTO_TCP);
+  if (listener.Bind((u16)port) < 0 || listener.Listen(1) < 0) {
+    return -1;
+  }
+  CIPAddress client_ip;
+  u16 client_port;
+  CSocket *socket;
+  // Accept() can return 0 (no connection yet): waits in steps, letting the
+  // emulator run.
+  while ((socket = listener.Accept(&client_ip, &client_port)) == 0) {
+    CScheduler::Get()->MsSleep(50);
+  }
+  if (s_tcp[connection].socket != 0) {   // taken meanwhile
+    delete socket;
+    return -1;
+  }
+  s_tcp[connection].socket = socket;
+  s_tcp[connection].pos = s_tcp[connection].length = 0;
   return connection;
 }
 

@@ -17,7 +17,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 //
-// Modified for BMApple2, BMAtariST, BMTI994A and BMTRS80.
+// Modified for BMApple2, BMAtariST, BMTI994A and BMApple3.
 //
 // Builds the BCM2712 HVS's display list entries: one RGB plane from
 // memory, placed and scaled on the screen; and reads the entries of a
@@ -27,8 +27,8 @@
 // Pure computation, so tools/pi4kms can test it on a PC.
 //
 
-#ifndef BMTRS80_KMS_PI5_DLIST_H_
-#define BMTRS80_KMS_PI5_DLIST_H_
+#ifndef BMAPPLE3_KMS_PI5_DLIST_H_
+#define BMAPPLE3_KMS_PI5_DLIST_H_
 
 #include <stdint.h>
 

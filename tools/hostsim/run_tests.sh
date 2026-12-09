@@ -4,16 +4,16 @@
 # scripted tests and checks the results.
 #
 #   tools/hostsim/run_tests.sh
-#   BMTRS80_ROMS=~/mame/roms tools/hostsim/run_tests.sh
+#   BMAPPLE3_ROMS=~/mame0281-arm64/roms BMAPPLE3_IMAGES=~/apple3 tools/hostsim/run_tests.sh
 #
-# Tandy's ROMs can't be shipped, so most tests run the Model 4P on SDLTRS's
-# free boot ROM (Tim Mann's), with no disk. LS-DOS 6.3.1 for the Model 4
-# (Tim Mann's ld4-631.zip) is fetched into ~/.cache/bmtrs80 to boot it,
-# list a disk and write to one; BMTRS80_LSDOS=path/ld4-631.zip uses a copy
-# of it instead, and BMTRS80_LSDOS=none leaves it out. With BMTRS80_ROMS
-# set to a folder with MAME's trs80l2.zip and trs80m3.zip (or the chips'
-# files), the Model I and III start BASIC and run a program. Output,
-# including screenshots (.ppm), goes to tools/hostsim/out/.
+# Apple's boot ROM can't be shipped: BMAPPLE3_ROMS is a folder with MAME's
+# apple3.zip (or apple3.rom itself); ~/mame0281-arm64/roms by default. The
+# disks: Apple's Business BASIC 1.23 and SOS 1.3 System Utilities (.dsk),
+# and System Utilities 1.1 (.woz), are fetched from the Asimov archive's
+# mirror into ~/.cache/bmapple3 (checked against their SHA-256). With
+# BMAPPLE3_IMAGES set to a folder with bosboot.dsk and demodisk.dsk (BOS and
+# the Apple /// Plus demonstrations), they are tried too. Output, including
+# screenshots (.ppm), goes to tools/hostsim/out/.
 #
 
 set -u
@@ -21,12 +21,13 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 OUT=$HERE/out
-SIM=$HERE/build/bmtrs80_sim
+SIM=$HERE/build/bmapple3_sim
+CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/bmapple3
 
 make -s -C "$HERE" -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)" || exit 1
 
 rm -rf "$OUT"
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$CACHE"
 
 FAILED=0
 pass() { echo "PASS  $1"; }
@@ -42,8 +43,8 @@ run() {
         cp "$roms"/* "$OUT/$name/roms/" 2>/dev/null
         touch "$OUT/$name/roms/.copied"
     fi
-    (cd "$OUT/$name" && printf "$script" | BMTRS80_REFRESH=$refresh \
-        BMTRS80_CMDLINE="root=. $cmdline" "$SIM" > log.txt 2>&1)
+    (cd "$OUT/$name" && printf "$script" | BMAPPLE3_REFRESH=$refresh \
+        BMAPPLE3_CMDLINE="root=. $cmdline" "$SIM" > log.txt 2>&1)
 }
 
 # check_log NAME REGEX MESSAGE: the log must contain REGEX
@@ -52,6 +53,15 @@ check_log() {
         pass "$1: $3"
     else
         fail "$1" "$3 (see out/$1/log.txt)"
+    fi
+}
+
+# check_no_log NAME REGEX MESSAGE: the log must not contain REGEX
+check_no_log() {
+    if grep -Eq "$2" "$OUT/$1/log.txt"; then
+        fail "$1" "$3 (see out/$1/log.txt)"
+    else
+        pass "$1: $3"
     fi
 }
 
@@ -64,7 +74,7 @@ check_cfg() {
     fi
 }
 
-# check_text NAME REGEX MESSAGE: the TRS-80's screen (the script's "text"
+# check_text NAME REGEX MESSAGE: the Apple III's screen (the script's "text"
 # command, in the log) must have a line REGEX
 check_text() {
     if sed -n '/screen:$/,/end of screen/p' "$OUT/$1/log.txt" | grep -Eq "$2"; then
@@ -111,327 +121,587 @@ print(sum(1 for i in range(0, len(px), 3) if px[i:i + 3] == want))
 EOF
 }
 
-# The menu's green (osd.c) and SDLTRS's text (its "white", 0xe0e0ff).
-GREEN="51 255 102" WHITE="230 226 255"
+# The menu's green (osd.c).
+GREEN="51 255 102"
 
 # colour NAME FILE R G B MIN WHAT: at least MIN pixels of that colour
 colour() {
     local n
     n=$(count "$1" "$2" $3 $4 $5)
     if [ "$n" -ge "$6" ]; then
-        pass "$1: $7 ($2)"
+        pass "$1: $7"
     else
-        fail "$1" "$7: only $n pixels in $2.ppm"
+        fail "$1" "$7 (only $n pixels in out/$1/$2.ppm)"
     fi
 }
 
-same() {
-    if [ -f "$OUT/$1/$2.ppm" ] && [ -f "$OUT/$1/$3.ppm" ] && cmp -s "$OUT/$1/$2.ppm" "$OUT/$1/$3.ppm"; then
-        pass "$1: $2 and $3 are the same"
-    else
-        fail "$1" "$2 and $3 differ"
-    fi
-}
-differ() {
-    if [ -f "$OUT/$1/$2.ppm" ] && [ -f "$OUT/$1/$3.ppm" ] && ! cmp -s "$OUT/$1/$2.ppm" "$OUT/$1/$3.ppm"; then
-        pass "$1: $2 and $3 differ"
-    else
-        fail "$1" "$2 and $3 should differ"
-    fi
-}
+# ---- The ROM and the disks -----------------------------------------------
 
-# USB HID usages used below.
-F12=0x45 F7=0x40 DOWN=0x51 UP=0x52 ENTER=0x28 ESC=0x29 POWER=0x66
+ROMS=${BMAPPLE3_ROMS:-$HOME/mame0281-arm64/roms}
+ROM=$CACHE/apple3.rom
+if [ -f "$ROMS/apple3.rom" ]; then
+    cp "$ROMS/apple3.rom" "$ROM"
+elif [ -f "$ROMS/apple3.zip" ]; then
+    unzip -p "$ROMS/apple3.zip" apple3.rom > "$ROM" 2>/dev/null
+fi
+if [ ! -s "$ROM" ] || [ "$(wc -c < "$ROM" | tr -d ' ')" != 4096 ]; then
+    # Apple's ROM can't be shipped (so not on CI): only what needs no ROM
+    echo "No Apple III boot ROM (set BMAPPLE3_ROMS to a folder with MAME's"
+    echo "apple3.zip for the full tests): the builds and the no-ROM test only."
+    make -s -C "$ROOT/tools/a3run" build/units > "$OUT/units-build.txt" 2>&1 \
+        && pass "units: tools/a3run builds" \
+        || fail units "tools/a3run doesn't build (see out/units-build.txt)"
+    mkdir -p "$OUT/norom"
+    run norom 60 "" '300 shot norom.ppm\n301 quit\n'
+    check_log norom "no boot ROM" "no ROM is reported"
+    colour norom norom $GREEN 200 "the menu says so"
+    exit $((FAILED > 0))
+fi
 
-# LINES FRAME LINE...: types each line (and Enter) from FRAME, 250 frames
-# apart.
-lines() {
-    local f=$1
+ASIMOV=https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/apple3
+# fetch FILE URL SHA256: a test disk, into the cache
+fetch() {
+    local f=$CACHE/$1
+    if [ ! -f "$f" ]; then
+        curl -sfL -o "$f.part" "$2" && mv "$f.part" "$f"
+    fi
+    if [ -f "$f" ] && [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" != "$3" ]; then
+        echo "$1: not the disk expected (SHA-256); left out"
+        rm -f "$f"
+    fi
+    [ -f "$f" ]
+}
+fetch busbasic123.dsk "$ASIMOV/programming/basic/Apple3BusBasic1.23.dsk" \
+    182def3fe37515902e5e59338db5648a8727b49e525bf1db753941683fbff602 || exit 1
+fetch sysutils13.dsk "$ASIMOV/system/Apple3SOS1.3SysUtils.dsk" \
+    ca38eab537738cdc2b7b27328957134f945d1dd06cbb6474a0b37bee073c89b3 || exit 1
+fetch sysutils11.woz "$ASIMOV/system/SOS%20System%20Utilities%20-%20System%20Utilties.woz" \
+    a30b850f00b68f9db3a09e6d87cf0a6f1ce27347440a630358760fab4b3217e6 || exit 1
+
+# Games and Apple's dealer diagnostics, from apple3.org (left out if they
+# can't be fetched)
+A3ORG=https://www.apple3.org/Software
+GAMES=1
+fetch apple3-chomp.dsk "$A3ORG/games/apple3-chomp.dsk" \
+    4b52479d0f7cb302bc1ce1f8a9da2bcdbbde03f1a849b1031ed53cf76b674b8b || GAMES=0
+fetch a3-sandman.dsk "$A3ORG/games/a3-sandman.dsk" \
+    a836acb6b9dec5160a7a81c131208d92891a4c51f8495d12f14d77ff782caaee || GAMES=0
+fetch tic-tac-toe.dsk "$A3ORG/games/tic-tac-toe.dsk" \
+    96584e0bfd9084f053e24f721c8f410008bbdcd701e72902677082d861753220 || GAMES=0
+fetch Apple3Diagnostics.dsk "$A3ORG/system/Apple3Diagnostics.dsk" \
+    90d505e1e0572fcc885c4d0543d48d6c088b562b297665b3aa411c6644183a40 || GAMES=0
+fetch Apple3Confidence.dsk "$A3ORG/system/Apple3Confidence.dsk" \
+    9237844d083015e88c277cd7aea514256484b72ac57aff5e72dc34a29bd72cbf || GAMES=0
+
+# card NAME DISK...: a stand-in SD card in out/NAME with the ROM and copies
+# of the disks (from the cache, or a path)
+card() {
+    local name=$1 d
     shift
-    for l in "$@"; do printf '%d type %s\\\\n\\n' "$f" "$l"; f=$((f + 250)); done
-}
-# KEY USAGE FRAME: press at FRAME, release two frames later
-key() { printf '%d key %s 1\\n%d key %s 0\\n' "$2" "$1" $(($2 + 2)) "$1"; }
-# HOLD USAGE FROM TO: held from FROM to TO
-hold() { printf '%d key %s 1\\n%d key %s 0\\n' "$2" "$1" "$3" "$1"; }
-# DOWNS N FRAME: N presses of Down from FRAME, four frames apart
-downs() {
-    local i
-    for ((i = 0; i < $1; i++)); do key $DOWN $(($2 + i * 4)); done
+    mkdir -p "$OUT/$name/roms" "$OUT/$name/disks"
+    cp "$ROM" "$OUT/$name/roms/"
+    for d in "$@"; do
+        if [ -f "$d" ]; then cp "$d" "$OUT/$name/disks/"; else cp "$CACHE/$d" "$OUT/$name/disks/"; fi
+    done
 }
 
-echo "The Model 4P on SDLTRS's free boot ROM, no disk"
-run boot 60 "" "300 text\n301 shot a.ppm\n310 audio\n311 quit\n"
-check_log boot "wrote \./bmtrs80\.t8c" "SDLTRS's settings written the first time"
-check_cfg boot bmtrs80.t8c "^model = 4P" "the Model 4P, which needs no ROM file"
-check_cfg boot bmtrs80.t8c "^diskdir = \./disks/" "with the card's folders"
-check_log boot "TRS-80 Model 4P" "it starts"
-check_text boot "Boot sector not found" "the boot ROM looks for a disk"
-check_log boot "view 644x492" "the 80x24 screen and its border, lines doubled"
-colour boot a $WHITE 300 "SDLTRS's white text on the display"
-no_underruns boot
+# run NAME CMDLINE SCRIPT: runs the simulator on out/NAME's card, on a
+# Circle core's 128K stack
+run() {
+    local name=$1 cmdline=$2 script=$3
+    mkdir -p "$OUT/$name"
+    (cd "$OUT/$name" && printf "$script" | BMAPPLE3_SIM_STACK_KB=128 BMAPPLE3_REFRESH=60 \
+        BMAPPLE3_CMDLINE="root=. $cmdline" "$SIM" > log.txt 2>&1)
+}
 
-echo "Sound at 44.1 and 48 kHz"
-for rate in 44100 48000; do
-    BMTRS80_SIM_RATE=$rate run sound$rate 60 "" "1000 audio\n1001 quit\n"
-    line=$(grep "audio written" "$OUT/sound$rate/log.txt" | tail -1)
-    max=$(echo "$line" | sed 's/.*after write max \([0-9]*\).*/\1/')
-    cap=$(grep "sound open" "$OUT/sound$rate/log.txt" | head -1 | sed 's/.*, \([0-9]*\) frames.*/\1/')
-    if [ -n "$max" ] && [ -n "$cap" ] && [ "$max" -le $((cap * 90 / 100)) ]; then
-        pass "sound$rate: the sound buffer never fills ($max of $cap)"
+# ---- Tests ------------------------------------------------------------------
+
+# The card ROMs the unit tests use, from MAME's zips (each test is skipped
+# without its ROM)
+CARDROMS=$CACHE/cardroms
+mkdir -p "$CARDROMS"
+[ -f "$ROMS/a2mouse.zip" ] && unzip -oqj "$ROMS/a2mouse.zip" 341-0269.2b 341-0270-c.4b -d "$CARDROMS" 2>/dev/null
+[ -f "$ROMS/cmsscsi.zip" ] && unzip -oqj "$ROMS/cmsscsi.zip" "cms scsi ii interface card rom 3-1-90.bin" -d "$CARDROMS" 2>/dev/null
+[ -f "$ROMS/a2focdrv.zip" ] && unzip -oqj "$ROMS/a2focdrv.zip" focusrom.bin -d "$CARDROMS" 2>/dev/null
+[ -f "$ROMS/softcard3.zip" ] && unzip -oqj "$ROMS/softcard3.zip" softcard3.rom -d "$CARDROMS" 2>/dev/null
+
+# The core's chips on their own (tools/a3run/units.cpp): the clock chip's
+# interrupts, the 6522's T2 counting lines, the Mockingboard, the Mouse
+# Card's 68705, the CMS SCSI and Focus Drive firmware, the Grafex's uPD7220
+# (against MAME's picture).
+if make -s -C "$ROOT/tools/a3run" build/units > "$OUT/units-build.txt" 2>&1; then
+    (cd "$OUT" && GRAFEX_PGM="$OUT/grafex.pgm" "$ROOT/tools/a3run/build/units" "$ROM" "$CARDROMS" > "$OUT/units.txt" 2>&1)
+    rm -f "$OUT/units-hd.img"
+    cat "$OUT/units.txt"
+    FAILED=$((FAILED + $(grep -c '^FAIL' "$OUT/units.txt")))
+else
+    fail units "tools/a3run doesn't build (see out/units-build.txt)"
+fi
+
+# No ROM on the card: a message, no crash.
+mkdir -p "$OUT/norom"
+run norom "" '300 shot norom.ppm\n301 quit\n'
+check_log norom "no boot ROM" "no ROM is reported"
+colour norom norom $GREEN 200 "the menu says so"
+
+# No disk: the boot ROM says RETRY (as on MAME).
+card nodisk
+run nodisk "" '300 text\n301 quit\n'
+check_log nodisk "boot ROM ./roms/apple3.rom" "the boot ROM is read"
+check_text nodisk "^RETRY" "RETRY with no disk"
+
+# Business BASIC: SOS boots from .D1, BASIC lists its disk, takes a line.
+card basic busbasic123.dsk
+run basic "disk1=./disks/busbasic123.dsk" \
+    '2400 text\n2410 type PRINT 6*7\\n\n2700 text\n2700 shot basic.ppm\n2701 audio\n2701 quit\n'
+check_log basic "Apple III, 256K" "a 256K Apple III"
+check_text basic "BLOCKS FREE: 1 +BLOCKS USED: 279" "SOS starts Business BASIC, which lists its disk"
+check_text basic "^42$" "PRINT 6*7 is 42 (the keyboard)"
+check_log basic "speed (9[89]|10[0-2])%" "it runs at the Apple III's speed"
+no_underruns basic
+sound_made basic
+
+# 512K, an external drive and writing: SAVE a program on .D2, then start
+# afresh with the changed image and run it.
+card write busbasic123.dsk sysutils13.dsk
+run write "ram=512 disk1=./disks/busbasic123.dsk disk2=./disks/sysutils13.dsk" \
+    '2400 type 10 PRINT "HELLO FROM D2"\\nSAVE .D2/HI\\n\n2900 type CATALOG .D2\\n\n3300 text\n3500 quit\n'
+check_log write "Apple III, 512K" "512K"
+check_text write "BASIC +00001 HI " "the program is saved on .D2"
+check_no_log write "writeback failed|can't be saved|not written" "and the image is saved without errors (once, not again each second)"
+mkdir -p "$OUT/write2/roms" && cp "$ROM" "$OUT/write2/roms/"
+run write2 "disk1=../write/disks/busbasic123.dsk disk2=../write/disks/sysutils13.dsk" \
+    '2400 type RUN .D2/HI\\n\n2700 text\n2701 quit\n'
+check_text write2 "^HELLO FROM D2" "and read back from the image after a restart"
+
+# Saved states: one taken while SOS is loading from .D1 and one at
+# BASIC's prompt with a program typed in, each loaded by a fresh start on
+# a card with the same disk but none in the drive: the first carries on
+# loading, the second has the program.
+card state busbasic123.dsk
+run state "disk1=./disks/busbasic123.dsk" \
+    '1500 savestate 1\n2400 type 10 PRINT "SAVED STATE"\\n\n2600 savestate 3\n2700 type NEW\\n\n2800 quit\n'
+check_log state "savestate 1: 0" "a state is saved while SOS loads"
+check_log state "savestate 3: 0" "and one at BASIC's prompt"
+card state3 busbasic123.dsk && cp -R "$OUT/state/states" "$OUT/state3/"
+run state3 "" \
+    '100 loadstate 3\n200 type RUN\\n\n400 text\n401 quit\n'
+check_text state3 "^SAVED STATE$" "loading it brings back the program, which runs"
+card state1 busbasic123.dsk && cp -R "$OUT/state/states" "$OUT/state1/"
+run state1 "" '100 loadstate 1\n1100 text\n1101 quit\n'
+check_text state1 "BLOCKS FREE: 1 +BLOCKS USED: 279" "and SOS, loaded from a state mid-boot, carries on (the disk put back)"
+check_cfg state1 bmapple3.cfg "^disk1=.*busbasic123.dsk" "the state's disk is the setting after it"
+
+# The menu (F12), and the drive's disk after it.
+card menu busbasic123.dsk
+run menu "disk1=./disks/busbasic123.dsk" '600 key 0x45 1\n601 key 0x45 0\n660 shot menu.ppm\n700 key 0x29 1\n701 key 0x29 0\n2400 text\n2401 quit\n'
+colour menu menu $GREEN 500 "F12 opens the menu"
+check_text menu "BLOCKS FREE: 1 " "and SOS carries on after it"
+
+# WOZ images: System Utilities 1.1 from a .woz, 1.3 from a .dsk.
+card woz sysutils11.woz sysutils13.dsk
+run woz "disk1=./disks/sysutils11.woz" '3600 text\n3601 quit\n'
+check_text woz "Apple /// Utilities +Main Menu +Version 1.1" "System Utilities start from a .woz"
+mkdir -p "$OUT/woz13/roms" && cp "$ROM" "$OUT/woz13/roms/"
+run woz13 "disk1=../woz/disks/sysutils13.dsk" '3600 text\n3601 quit\n'
+check_text woz13 "Apple /// Utilities +Main Menu +Version 1.2" "and from a .dsk"
+
+# The user's disks, if there are any: BOS and the system demonstrations.
+IMAGES=${BMAPPLE3_IMAGES:-}
+if [ -n "$IMAGES" ] && [ -f "$IMAGES/bosboot.dsk" ]; then
+    card bos "$IMAGES/bosboot.dsk"
+    run bos "disk1=./disks/bosboot.dsk" '1500 text\n1500 shot bos.ppm\n3600 text\n3601 quit\n'
+    check_text bos "BOS 1.0 +03-DEC-93" "BOS's title (40 columns)"
+    check_text bos "Apple /// BOS Program Switcher" "BOS's menu (80 columns)"
+fi
+if [ -n "$IMAGES" ] && [ -f "$IMAGES/demodisk.dsk" ]; then
+    card demo "$IMAGES/demodisk.dsk"
+    run demo "disk1=./disks/demodisk.dsk" '1500 text\n2500 text\n5000 shot demo.ppm\n5001 quit\n'
+    check_text demo "Apple Business BASIC v1.1" "the demonstrations start Business BASIC"
+    check_text demo "To see the menu, press ESCAPE" "and run"
+    colour demo demo 0 119 34 30000 "colour graphics (the sales chart's green)"
+fi
+# Games: Chomp and Tic-Tac-Toe are ProDOS-order .dsk images (the order is
+# told by their contents); Sandman's demo waits on the 6522's timer 2.
+if [ "$GAMES" = 1 ]; then
+    card games apple3-chomp.dsk a3-sandman.dsk tic-tac-toe.dsk Apple3Diagnostics.dsk
+    run games "disk1=./disks/apple3-chomp.dsk" '2400 text\n2401 quit\n'
+    check_text games "D A N   A[.] K U N E S H|DAN A. KUNESH" "Chomp's title (a ProDOS-order .dsk)"
+    mkdir -p "$OUT/tictactoe/roms" "$OUT/sandman/roms" "$OUT/diag/roms"
+    cp "$ROM" "$OUT/tictactoe/roms/"; cp "$ROM" "$OUT/sandman/roms/"; cp "$ROM" "$OUT/diag/roms/"
+    run tictactoe "disk1=../games/disks/tic-tac-toe.dsk" '2400 text\n2401 quit\n'
+    check_text tictactoe "TIC TAC TOE" "Tic-Tac-Toe starts"
+    run sandman "disk1=../games/disks/a3-sandman.dsk" '2400 shot title.ppm\n4200 shot demo.ppm\n4201 quit\n'
+    if [ -f "$OUT/sandman/title.ppm" ] && [ -f "$OUT/sandman/demo.ppm" ] && \
+       ! cmp -s "$OUT/sandman/title.ppm" "$OUT/sandman/demo.ppm"; then
+        pass "sandman: the demo goes on from the title (the 6522's timer 2)"
     else
-        fail sound$rate "the sound buffer filled: $line (capacity $cap)"
+        fail sandman "the title stays (out/sandman)"
     fi
-    no_underruns sound$rate
-done
-
-echo "Menu (F12)"
-run menu 60 "" "100 shot before.ppm\n$(key $F12 110)130 shot menu.ppm\n$(key $ESC 140)160 shot after.ppm\n161 quit\n"
-check_log menu "view 640x460" "F12 opens the menu"
-colour menu menu $GREEN 5000 "in green"
-differ menu before menu
-same menu before after
-run padmenu 60 "" '100 pad 0 0\n110 pad 0 0x0100\n114 pad 0 0\n130 quit\n'
-check_log padmenu "view 640x460" "a gamepad's Home opens the menu"
-
-echo "Settings are saved"
-# Menu, Video (nine down), Show Disk Lights (four down): off.
-run settings 60 "" "$(key $F12 100)$(downs 9 110)$(key $ENTER 150)$(downs 4 160)$(key $ENTER 190)$(key $F12 200)220 quit\n"
-check_cfg settings bmtrs80.cfg "^disk_activity=0" "Video > Show Disk Lights saved to bmtrs80.cfg"
-# Menu, Joystick (eight down), Joystick, two down from USB Gamepad 1.
-run joystick 60 "" "$(key $F12 100)$(downs 8 110)$(key $ENTER 150)$(key $ENTER 160)$(downs 2 170)$(key $ENTER 180)$(key $F12 190)210 quit\n"
-check_cfg joystick bmtrs80.cfg "^joystick=gpio1" "the joystick set to GPIO Joystick 1"
-# Menu, Machine (six down), Model, two up from the 4P: the Model III, kept
-# in bmtrs80.t8c.
-run model 60 "" "$(key $F12 100)$(downs 6 110)$(key $ENTER 140)$(key $ENTER 150)$(key $UP 160)$(key $UP 164)$(key $ENTER 170)$(key $F12 190)300 text\n301 quit\n"
-check_log model "BMTRS80: Model III" "the menu makes it a Model III"
-check_cfg model bmtrs80.t8c "^model[[:space:]]*= 3" "kept in bmtrs80.t8c"
-
-echo "SDLTRS's own menu (F7)"
-run sdltrsmenu 60 "" "100 shot before.ppm\n$(key $F7 110)140 shot menu.ppm\n$(key $ESC 150)170 shot after.ppm\n171 quit\n"
-differ sdltrsmenu before menu
-same sdltrsmenu before after
-
-echo "Save and load a state"
-# The disk lights (which flicker) off, to compare the screens.
-run states 60 "disk_activity=0" "100 shot saved.ppm\n$(key $F12 110)$(downs 2 120)$(key $ENTER 135)$(key $ENTER 145)$(key $F12 200)$(downs 1 210)$(key $ENTER 230)$(key $ENTER 240)400 shot loaded.ppm\n401 quit\n"
-check_log states "saving \./states/state0\.t8s" "saved"
-check_log states "loading \./states/state0\.t8s" "loaded"
-[ -s "$OUT/states/states/state0.t8s" ] && pass "states: states/state0.t8s" || fail states "no states/state0.t8s"
-same states saved loaded
-
-echo "Web UI requests"
-run reboot 60 "" '100 webui reboot\n160 quit\n'
-check_log reboot "reboot requested" "reboots"
-run coldstart 60 "" '100 webui coldstart\n160 quit\n'
-check_log coldstart "Web UI: restart" "restarts the TRS-80"
-run notadisk 60 "" '100 run ./x.txt\n160 quit\n'
-check_log notadisk "is not a disk, program, cassette or state" "a file it can't start"
-
-echo "The power key (Pi 400: Fn+F10) shuts down"
-run powerkey 60 "" "$(key $POWER 100)160 quit\n"
-check_log powerkey "Shutting down" "the power key"
-check_log powerkey "power off requested" "powers off"
-
-echo "USB sticks"
-# The sticks are usb/, usb2/ and usb3/ here; the card's top folder lists
-# a folder for each stick plugged in ("USB:"), and a path in it is the
-# stick's (src/port/fswrap.c, usbsticks.c).
-mkdir -p "$OUT/usbsticks/usb"
-: > "$OUT/usbsticks/usb/game.dsk"
-BMTRS80_USB=1 run usbsticks 60 "" '100 ls .\n101 stat ./USB:\n102 stat ./USB:/game.dsk\n103 ls ./USB:/\n104 stat ./USB2:\n300 usb 1 0\n360 ls .\n361 stat ./USB:\n400 quit\n'
-check_log usbsticks "ls \\.:.* USB:" "the card's top folder lists USB:"
-check_log usbsticks "frame 101: stat \\./USB:: dir" "USB: is a folder"
-check_log usbsticks "stat \\./USB:/game\\.dsk: file" "and /USB:/game.dsk the stick's file"
-check_log usbsticks "ls \\./USB:/: game\\.dsk" "the stick's folder lists its files"
-check_log usbsticks "stat \\./USB2:: missing" "no second stick, no USB2:"
-check_log usbsticks "frame 361: stat \\./USB:: missing" "the stick pulled out: USB: is gone"
-# The web UI starts a file on a stick by the stick's own path, "USB:/x.dsk";
-# it goes in as the card's folder for it, /USB:/x.dsk.
-BMTRS80_USB=1 run usbstart 60 "" '300 run USB:/game.dsk\n400 quit\n'
-check_log usbstart "Web UI: starting /USB:/game\\.dsk" "the web UI starts a disk on a stick as /USB:/game.dsk"
-
-echo "The shortest sound buffer (Pi 4 and 5)"
-BMTRS80_SOUND_MIN_MS=40 run soundmin 60 "audio_buffer_ms=20" '100 quit\n'
-check_log soundmin "sound buffer 20 ms is too short on this Pi; using 40 ms" "audio_buffer_ms=20 is raised to the board's 40 ms"
-
-# ---- LS-DOS 6.3.1 on the Model 4P ---------------------------------------------
-
-LSDOS=${BMTRS80_LSDOS:-}
-LSDOS_SHA=06a093c42bd5c10b431239d52c1beb1360cc41dd09fa3849ed19fbc0706f1f1d
-if [ -z "$LSDOS" ]; then
-    LSDOS=$HOME/.cache/bmtrs80/ld4-631.zip
-    if [ ! -f "$LSDOS" ]; then
-        mkdir -p "$(dirname "$LSDOS")"
-        curl -sfL -o "$LSDOS.part" https://tim-mann.org/trs80/ld4-631.zip && mv "$LSDOS.part" "$LSDOS"
+    # The joystick: a game starts on Space; the gamepad held up takes the
+    # player (the orange figure beside the centre box) to the top of the
+    # maze, as the Up arrow does; left alone, it stays beside the box
+    mkdir -p "$OUT/sandjoy/roms" "$OUT/sandstill/roms"
+    cp "$ROM" "$OUT/sandjoy/roms/"; cp "$ROM" "$OUT/sandstill/roms/"
+    run sandjoy "disk1=../games/disks/a3-sandman.dsk" '3000 key 0x2c 1\n3004 key 0x2c 0\n3600 pad 0 0x1000\n4000 shot joy.ppm\n4001 quit\n'
+    run sandstill "disk1=../games/disks/a3-sandman.dsk" '3000 key 0x2c 1\n3004 key 0x2c 0\n4000 shot still.ppm\n4001 quit\n'
+    orange() {   # orange pixels in a box of the 560x192 screen: FILE X0 Y0 X1 Y1
+        python3 -I -c '
+import sys
+f=sys.argv[1]; x0,y0,x1,y1=map(int,sys.argv[2:6])
+p=open(f,"rb").read(); parts=p.split(b"\n",3); w=int(parts[1].split()[0]); d=parts[3]; n=0
+for y in range(y0,y1):
+    for x in range(x0,x1):
+        i=((y*2)*w+x)*3
+        if d[i]>200 and 60<d[i+1]<140 and d[i+2]<60: n+=1
+print(n)' "$@" 2>/dev/null || echo 0
+    }
+    JT=$(orange "$OUT/sandjoy/joy.ppm" 150 0 230 20); JB=$(orange "$OUT/sandjoy/joy.ppm" 130 75 180 95)
+    ST=$(orange "$OUT/sandstill/still.ppm" 150 0 230 20); SB=$(orange "$OUT/sandstill/still.ppm" 130 75 180 95)
+    if [ "$JT" -gt 100 ] && [ "$JB" -lt 30 ] && [ "$ST" -lt 50 ] && [ "$SB" -gt 60 ]; then
+        pass "sandjoy: the joystick moves Sandman's player"
+    else
+        fail sandjoy "the player didn't follow the joystick ($JT/$JB, still $ST/$SB; out/sandjoy, out/sandstill)"
     fi
-fi
-if [ "$LSDOS" != none ] && [ -f "$LSDOS" ]; then
-    case $LSDOS in
-    *.zip)
-        if [ "$(shasum -a 256 "$LSDOS" | cut -d' ' -f1)" != "$LSDOS_SHA" ]; then
-            fail lsdos "$LSDOS isn't the ld4-631.zip expected (SHA-256)"
-            LSDOS=none
-        else
-            mkdir -p "$OUT/lsdos-disk"
-            unzip -o -q "$LSDOS" ld4-631.dsk -d "$OUT/lsdos-disk"
-            LSDOS=$OUT/lsdos-disk/ld4-631.dsk
-        fi
-        ;;
-    esac
-fi
-if [ "$LSDOS" != none ] && [ -f "$LSDOS" ]; then
-    echo "LS-DOS 6.3.1 (the Model 4P's free boot ROM)"
-    # LS-DOS wants keys held longer than BASIC does; its dates end in 2011.
-    for t in lsdos lsdoswrite; do
-        mkdir -p "$OUT/$t/disks"
-        cp "$LSDOS" "$OUT/$t/disks/ld4-631.dsk"
-        chmod u+w "$OUT/$t/disks/ld4-631.dsk"
+    # the dealer diagnostics' ROM test (six Down arrows, Return)
+    DIAG='2400 key 0x51 1\n2404 key 0x51 0\n2440 key 0x51 1\n2444 key 0x51 0\n2480 key 0x51 1\n2484 key 0x51 0\n2520 key 0x51 1\n2524 key 0x51 0\n2560 key 0x51 1\n2564 key 0x51 0\n2600 key 0x51 1\n2604 key 0x51 0\n2700 key 0x28 1\n2704 key 0x28 0\n4200 text\n4201 quit\n'
+    run diag "disk1=../games/disks/Apple3Diagnostics.dsk" "$DIAG"
+    check_text diag "^ROM +\\(PASSED\\)" "Apple's dealer diagnostics: ROM passed"
+    # MAKE TEST DISKS writes a test format no .dsk can hold: it is saved as
+    # Apple3Diagnostics.woz beside the .dsk (which stays as it was), and the
+    # drive's setting follows it. Eight Down arrows, Return, 2, Return,
+    # Return; keys one at a time (the program misses a fast Return).
+    mkdir -p "$OUT/diskmake/roms" "$OUT/diskmake/disks"
+    cp "$ROM" "$OUT/diskmake/roms/"; cp "$CACHE/Apple3Diagnostics.dsk" "$OUT/diskmake/disks/"
+    K=''; f=2400; for i in 1 2 3 4 5 6 7 8; do K="$K$f key 0x51 1\n$((f+4)) key 0x51 0\n"; f=$((f+40)); done
+    run diskmake "disk1=./disks/Apple3Diagnostics.dsk" \
+        "${K}2900 key 0x28 1\n2904 key 0x28 0\n3600 key 0x1f 1\n3604 key 0x1f 0\n4200 key 0x28 1\n4204 key 0x28 0\n5400 key 0x28 1\n5404 key 0x28 0\n30000 text\n30001 quit\n"
+    check_text diskmake "^DONE" "the diagnostics make a test disk"
+    check_log diskmake "saved as ./disks/Apple3Diagnostics.woz" "which a .dsk can't hold: saved as a .woz beside it"
+    if cmp -s "$OUT/diskmake/disks/Apple3Diagnostics.dsk" "$CACHE/Apple3Diagnostics.dsk"; then
+        pass "diskmake: the .dsk stays as it was"
+    else
+        fail diskmake "the .dsk was changed"
+    fi
+    check_cfg diskmake bmapple3.cfg "^disk1=./disks/Apple3Diagnostics.woz" "and the drive's setting follows the .woz"
+    # The DISK test: the dealer disk in .D1, the test disk in .D2, one
+    # external drive: both read without errors, then the read/write test.
+    K=''; f=2400; for i in 1 2 3 4; do K="$K$f key 0x51 1\n$((f+4)) key 0x51 0\n"; f=$((f+40)); done
+    mkdir -p "$OUT/disktest/roms"; cp "$ROM" "$OUT/disktest/roms/"
+    run disktest "disk1=../diskmake/disks/Apple3Diagnostics.dsk disk2=../diskmake/disks/Apple3Diagnostics.woz" \
+        "${K}2700 key 0x28 1\n2704 key 0x28 0\n3600 key 0x28 1\n3604 key 0x28 0\n4800 key 0x1e 1\n4804 key 0x1e 0\n5400 key 0x28 1\n5404 key 0x28 0\n12000 text\n15600 key 0x28 1\n15604 key 0x28 0\n24000 text\n24001 quit\n"
+    check_text disktest "TESTING EXTERNAL DRIVE 1" "the diagnostics' DISK test reads drive .D2"
+    if [ "$(sed -n '/screen:$/,/end of screen/p' "$OUT/disktest/log.txt" | grep -c 'THERE WERE 0 \(ADDRESS\|DATA\) ERRORS')" -ge 4 ]; then
+        pass "disktest: no address or data errors on either drive"
+    else
+        fail disktest "errors reading the disks (see out/disktest/log.txt)"
+    fi
+    check_text disktest "^DISK +\\(PASSED\\)" "and the DISK test passes (read/write too)"
+    # Apple's Confidence program checks the machine as it starts (Return:
+    # Machine Configuration). The E 6522's shift register is "err" here and
+    # OK on MAME (TODO.md), so only the rest is checked.
+    mkdir -p "$OUT/confidence/roms" "$OUT/confidence/disks"
+    cp "$ROM" "$OUT/confidence/roms/"; cp "$CACHE/Apple3Confidence.dsk" "$OUT/confidence/disks/"
+    run confidence "disk1=./disks/Apple3Confidence.dsk" '2400 key 0x28 1\n2404 key 0x28 0\n3600 text\n3601 quit\n'
+    check_text confidence "Memory Map good for: 256K" "Apple's Confidence program finds 256K"
+    check_text confidence "D\.6522( +\[\*\]){6}" "the D 6522 passes all six checks"
+    check_text confidence "IRQ +\[\*\] +I/O NMI +\[\*\] +ACIA +\[\*\]" "and the IRQ, NMI and the 6551"
+    # Its other tests, from the main menu (Escape, then down the list): the
+    # memory test runs pass after pass...
+    CONF='2400 key 0x28 1\n2404 key 0x28 0\n3600 key 0x29 1\n3604 key 0x29 0\n'
+    down() { local f=$1 k=; shift; for i in $(seq "$1"); do k="$k$f key 0x51 1\n$((f+4)) key 0x51 0\n"; f=$((f+40)); done; printf '%s' "$k"; }
+    ret() { printf '%s' "$1 key 0x28 1\n$(($1+4)) key 0x28 0\n"; }
+    mkdir -p "$OUT/confmem/roms" "$OUT/confmem/disks"
+    cp "$ROM" "$OUT/confmem/roms/"; cp "$CACHE/Apple3Confidence.dsk" "$OUT/confmem/disks/"
+    run confmem "disk1=./disks/Apple3Confidence.dsk" "$CONF$(down 3800 1)$(ret 3900)6000 text\n6001 quit\n"
+    check_text confmem "Memory Test +Pass: +2" "Confidence: the memory test passes (pass 2 by 100 s, as on MAME)"
+    # ...the disk tests make a test diskette in .D2 and pass seek, read,
+    # write and align on both drives...
+    mkdir -p "$OUT/confdisk/roms" "$OUT/confdisk/disks"
+    cp "$ROM" "$OUT/confdisk/roms/"; cp "$CACHE/Apple3Confidence.dsk" "$OUT/confdisk/disks/"
+    dd if=/dev/zero of="$OUT/confdisk/disks/blank.dsk" bs=1024 count=140 2>/dev/null
+    run confdisk "disk1=./disks/Apple3Confidence.dsk disk2=./disks/blank.dsk" \
+        "$CONF$(down 3800 2)$(ret 3900)$(down 4200 2)$(ret 4300)$(ret 4600)4700 text\n5000 key 0x29 1\n5004 key 0x29 0\n5200 key 0x52 1\n5204 key 0x52 0\n5240 key 0x52 1\n5244 key 0x52 0\n$(ret 5300)9000 text\n9001 quit\n"
+    check_text confdisk "CONFIGURATION COMPLETE" "Confidence: makes a test diskette in .D2"
+    for t in Seek Read Write Align; do
+        check_text confdisk "$t +\[\*\] +\[\*\] +\[ \]" "Confidence: $t passes on .D1 and .D2"
     done
-    BMTRS80_SIM_TYPE_FRAMES=8 run lsdos 60 "" "400 text\n420 type 11/27/87\\\\n\n700 type \\\\n\n900 type DIR\\\\n\n1300 text\n1301 quit\n"
-    check_log lsdos "ld4-631\.dsk in drive :0" "the LS-DOS disk on the card goes in drive :0"
-    check_text lsdos "LS-DOS 06\.03\.01" "LS-DOS starts"
-    check_text lsdos "Drive :0  LSDOS631" "DIR lists its disk"
-    check_text lsdos "TED/CMD" "with its files"
-    cp "$OUT/lsdoswrite/disks/ld4-631.dsk" "$OUT/lsdoswrite/before.dsk"
-    BMTRS80_SIM_TYPE_FRAMES=8 run lsdoswrite 60 "" "420 type 11/27/87\\\\n\n700 type \\\\n\n900 type CREATE NEWFILE/DAT:0 (REC=1)\\\\n\n1600 type DIR\\\\n\n2100 text\n2101 quit\n"
-    check_text lsdoswrite "NEWFILE/DAT" "CREATE writes a file, and DIR lists it"
-    if ! cmp -s "$OUT/lsdoswrite/disks/ld4-631.dsk" "$OUT/lsdoswrite/before.dsk" \
-       && grep -aq "NEWFILE" "$OUT/lsdoswrite/disks/ld4-631.dsk"; then
-        pass "lsdoswrite: the disk image on the card was written"
+    # ...the disk switch test sees the disk taken out and put back (MAME's
+    # drive doesn't show the write-protect sensor change, so it waits)...
+    mkdir -p "$OUT/confswitch/roms" "$OUT/confswitch/disks"
+    cp "$ROM" "$OUT/confswitch/roms/"; cp "$CACHE/Apple3Confidence.dsk" "$OUT/confswitch/disks/"
+    run confswitch "disk1=./disks/Apple3Confidence.dsk" \
+        "$CONF$(down 3800 2)$(ret 3900)$(down 4200 1)$(ret 4300)5600 eject 1\n6200 insert 1 ./disks/Apple3Confidence.dsk\n6800 text\n6801 quit\n"
+    check_text confswitch "Disk Switch +\[\*\]" "Confidence: the disk switch is detected on .D1"
+    # ...and the ten video tests run to the end (their screens matched
+    # MAME's pixel for pixel when this was written)
+    mkdir -p "$OUT/confvideo/roms" "$OUT/confvideo/disks"
+    cp "$ROM" "$OUT/confvideo/roms/"; cp "$CACHE/Apple3Confidence.dsk" "$OUT/confvideo/disks/"
+    V=; f=4500; for i in $(seq 10); do V="$V$(ret $f)$(ret $((f+720)))"; f=$((f+1100)); done
+    run confvideo "disk1=./disks/Apple3Confidence.dsk" "$CONF$(down 3800 3)$(ret 3900)${V}$f text\n$((f+1)) quit\n"
+    check_text confvideo "End of Video Tests" "Confidence: the ten video tests run to the end"
+else
+    echo "(The games couldn't be fetched from apple3.org: their tests left out.)"
+fi
+
+# The serial port: Business BASIC prints to SOS's .PRINTER (the serial
+# printer driver) into printer/serial.txt...
+card printer busbasic123.dsk
+run printer "serial=printer disk1=./disks/busbasic123.dsk" \
+    '2400 type OPEN#1 AS OUTPUT,".PRINTER"\\n\n2600 type PRINT#1;"HELLO SERIAL PRINTER"\\n\n2800 type CLOSE\\n\n3200 quit\n'
+if grep -q "HELLO SERIAL PRINTER" "$OUT/printer/printer/serial.txt" 2>/dev/null; then
+    pass "printer: BASIC prints to printer/serial.txt through the 6551"
+else
+    fail printer "nothing printed in out/printer/printer/serial.txt"
+fi
+# ...and to a TCP server (serial=tcp:HOST:PORT), which records it
+PORT=$((20000 + RANDOM % 20000))
+python3 -I -c '
+import socket, sys
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(1); s.settimeout(60)
+c, _ = s.accept(); c.settimeout(20); data = b""
+try:
+    while b"HELLO" not in data or not data.endswith(b"\n"):
+        d = c.recv(256)
+        if not d: break
+        data += d
+except Exception: pass
+open(sys.argv[2], "wb").write(data)
+' "$PORT" "$OUT/tcp-received.txt" &
+SERVER=$!
+sleep 1
+card tcp busbasic123.dsk
+run tcp "serial=tcp:127.0.0.1:$PORT disk1=./disks/busbasic123.dsk" \
+    '2400 type OPEN#1 AS OUTPUT,".PRINTER"\\n\n2600 type PRINT#1;"HELLO OVER TCP"\\n\n2800 type CLOSE\\n\n3200 quit\n'
+wait $SERVER 2>/dev/null
+check_log tcp "serial port connected to 127.0.0.1:$PORT" "serial=tcp: connects"
+if grep -q "HELLO OVER TCP" "$OUT/tcp-received.txt" 2>/dev/null; then
+    pass "tcp: the server gets what BASIC prints"
+else
+    fail tcp "the server got nothing (out/tcp-received.txt)"
+fi
+
+# ADTPro (opt-in: BMAPPLE3_ADTPRO=1, as its server opens a window; needs
+# Java): its Apple III client, on a real-time simulator waiting on a port
+# (serial=listen:), lists the server's folder, and receives a whole disk
+# into .D2.
+if [ -n "${BMAPPLE3_ADTPRO:-}" ] && command -v java > /dev/null; then
+    ADT=$CACHE/ADTPro-2.1.0
+    if [ ! -d "$ADT" ]; then
+        curl -sfL -o "$CACHE/adtpro.tar.gz" \
+            https://github.com/ADTPro/adtpro/releases/download/v_2_1_0/ADTPro-2.1.0.tar.gz \
+            && [ "$(shasum -a 256 "$CACHE/adtpro.tar.gz" | cut -d' ' -f1)" = \
+                 b5ece4d6aa19dd31a2bebdf7b11129ebac7b3402b1818f00e3571610d26c0b86 ] \
+            && tar xzf "$CACHE/adtpro.tar.gz" -C "$CACHE" && rm -f "$CACHE/adtpro.tar.gz"
+    fi
+    # adtpro NAME CMDLINE SCRIPT: the simulator in out/NAME with ADTPro's
+    # server (in the same folder) connected to it
+    adtpro() {
+        local name=$1 cmdline=$2 script=$3 port=$((20000 + RANDOM % 20000)) simpid javapid
+        (cd "$OUT/$name" && printf "$script" | \
+            BMAPPLE3_SIM_STACK_KB=128 BMAPPLE3_SIM_REALTIME=1 BMAPPLE3_REFRESH=60 \
+            BMAPPLE3_CMDLINE="root=. serial=listen:$port $cmdline" "$SIM" > log.txt 2>&1) &
+        simpid=$!
+        for i in $(seq 1 20); do grep -q 'listening on port' "$OUT/$name/log.txt" 2>/dev/null && break; sleep 0.5; done
+        printf 'SerialIPPort=%s\nSerialIPHost=127.0.0.1\n' "$port" > "$OUT/$name/ADTPro.properties"
+        (cd "$OUT/$name" && java -cp "$ADT/lib/ADTPro-2.1.0.jar:$ADT/lib/AppleCommander/AppleCommander-1.3.5.13-ac.jar:$ADT/lib/jssc/jssc-2.9.2.jar:$ADT/lib/jssc/slf4j-nop-1.7.9.jar" \
+            org.adtpro.ADTPro localhost > adtpro.log 2>&1) &
+        javapid=$!
+        wait $simpid
+        kill $javapid 2>/dev/null
+        wait $javapid 2>/dev/null
+        check_log "$name" "a connection to port $port" "ADTPro connects to serial=listen:"
+    }
+    if [ -f "$ADT/disks/ADTPROSOS-2.1.0.DSK" ]; then
+        card adtpro "$ADT/disks/ADTPROSOS-2.1.0.DSK"
+        adtpro adtpro "disk1=./disks/ADTPROSOS-2.1.0.DSK" '1800 type D\n1900 type \\n\n2700 text\n2701 quit\n'
+        check_text adtpro "SELECT WITH RETURN, ESC CANCELS" "ADTPro's Apple III client lists the server's folder"
+        # Business BASIC's disk from the server into a blank image in .D2
+        # (R, its name, .D2 chosen with the down arrow): the image is then
+        # the same disk, in ProDOS order (once the drive has stopped and
+        # the last blocks are written to it)
+        card adtrecv "$ADT/disks/ADTPROSOS-2.1.0.DSK"
+        cp "$CACHE/busbasic123.dsk" "$OUT/adtrecv/BB.DSK"
+        head -c 143360 /dev/zero > "$OUT/adtrecv/disks/blank.po"
+        adtpro adtrecv "disk1=./disks/ADTPROSOS-2.1.0.DSK disk2=./disks/blank.po" \
+            '1800 type R\n2000 type BB.DSK\\n\n2200 key 0x51 1\n2204 key 0x51 0\n2300 key 0x28 1\n2304 key 0x28 0\n6000 text\n6300 quit\n'
+        check_text adtrecv "^COMPLETE!" "ADTPro's client receives a whole disk into .D2"
+        if python3 -I - "$OUT/adtrecv/BB.DSK" "$OUT/adtrecv/disks/blank.po" <<'PYEOF'
+import sys
+src, dst = open(sys.argv[1], 'rb').read(), open(sys.argv[2], 'rb').read()
+# the .dsk is in DOS order: ProDOS sector n of a track is DOS sector order[n]
+order = [0, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 15]
+po = b''.join(src[(t * 16 + order[n]) * 256:(t * 16 + order[n] + 1) * 256]
+              for t in range(35) for n in range(16))
+sys.exit(0 if po == dst else 1)
+PYEOF
+        then
+            pass "adtrecv: and the image written is the disk sent, byte for byte"
+        else
+            fail adtrecv "out/adtrecv/disks/blank.po isn't the disk sent"
+        fi
     else
-        fail lsdoswrite "the disk image wasn't written"
+        echo "(ADTPro couldn't be fetched: its test left out.)"
     fi
 else
-    echo "(LS-DOS 6.3.1 left out: no ld4-631.zip)"
+    echo "(Set BMAPPLE3_ADTPRO=1 to try ADTPro over the serial port too; it opens a window.)"
 fi
 
-# ---- With Tandy's ROMs --------------------------------------------------------
-
-if [ -n "${BMTRS80_ROMS:-}" ]; then
-    REAL=$OUT/realroms
-    mkdir -p "$REAL"
-    python3 - "$BMTRS80_ROMS" "$REAL" <<'EOF'
-import os, shutil, sys, zipfile
-src, dst = sys.argv[1], sys.argv[2]
-for name in os.listdir(src):
-    path = os.path.join(src, name)
-    if name in ('trs80l2.zip', 'trs80m3.zip'):
-        with zipfile.ZipFile(path) as z:
-            for member in z.namelist():
-                if '/' not in member:
-                    open(os.path.join(dst, member), 'wb').write(z.read(member))
-    elif os.path.isfile(path) and not name.endswith('.zip'):
-        shutil.copy(path, dst)
-EOF
-    echo "The Model I and III (the ROMs in $BMTRS80_ROMS)"
-    # No disk in drive :0: BMTRS80 holds Break for the Model I as it starts,
-    # and it goes to BASIC.
-    run model1 60 "" "200 text\n$(key $ENTER 210)$(lines 350 'PRINT 6*7' '10 FOR I=1 TO 3:PRINT I*I;:NEXT' RUN)1200 text\n1201 quit\n" "$REAL"
-    check_log model1 "made \./roms/level2\.rom" "level2.rom made from MAME's Level II chips"
-    check_log model1 "TRS-80 Model I" "the Model I, as its ROM is there"
-    check_text model1 "MEMORY SIZE" "Break held: Level II BASIC asks for the memory size"
-    check_text model1 "RADIO SHACK LEVEL II BASIC" "BASIC starts"
-    check_text model1 "^ 42" "PRINT 6*7"
-    check_text model1 "^ 1  4  9" "a program typed in runs"
-    mkdir -p "$OUT/model3"
-    printf 'model = 3\nromfile3 = ./roms/model3.rom\nnofdc\n' > "$OUT/model3/bmtrs80.t8c"
-    run model3 60 "" "200 text\n$(key $ENTER 210)$(key $ENTER 300)$(lines 420 'PRINT 6*7')800 text\n801 quit\n" "$REAL"
-    check_log model3 "made \./roms/model3\.rom" "model3.rom made from MAME's Model III chips"
-    check_text model3 "Cass\?" "the Model III asks about the cassette"
-    check_text model3 "Model III Basic" "BASIC starts"
-    check_text model3 "^ 42" "PRINT 6*7"
-    # Each model at its real speed (BMTRS80_DEBUG_PC prints the menu's
-    # speed each second). A Model 4 in its Model III mode ran at 200%
-    # before platform.c's keep_timer_in_step(), and SDLTRS's whole
-    # millisecond ticks made a 60 Hz one 4% fast before sdl_shim.c's
-    # SDL_GetTicks().
-    for m in 1 3 4 4P; do
-        mkdir -p "$OUT/speed$m"
-        printf 'model = %s\nromfile1 = ./roms/level2.rom\nromfile3 = ./roms/model3.rom\nromfile4p = ./roms/model4p.rom\nnofdc\n' $m > "$OUT/speed$m/bmtrs80.t8c"
-        BMTRS80_DEBUG_PC=1 run speed$m 60 "" "600 quit\n" "$REAL"
-        pc=$(grep "speed" "$OUT/speed$m/log.txt" | tail -1 | sed 's/.*speed \([0-9]*\)%.*/\1/')
-        if [ -n "$pc" ] && [ "$pc" -ge 98 ] && [ "$pc" -le 102 ]; then
-            pass "speed$m: the Model $m at ${pc}% of its speed"
-        else
-            fail speed$m "the Model $m at ${pc:-?}% of its speed"
-        fi
-    done
-    # After a restart (Switch the TRS-80 Off and On: five down), and after
-    # SDLTRS's own reset (Shift+F10, off and on), a Model 4 in its Model III
-    # mode ran at 200%: platform.c's keep_to_real_time() keeps it to time.
-    for t in restart f10; do
-        mkdir -p "$OUT/speed$t"
-        printf 'model = 4\nromfile3 = ./roms/model3.rom\nnofdc\n' > "$OUT/speed$t/bmtrs80.t8c"
-    done
-    BMTRS80_DEBUG_PC=1 run speedrestart 60 "" "$(key $F12 300)$(downs 5 310)$(key $ENTER 340)1000 quit\n" "$REAL"
-    BMTRS80_DEBUG_PC=1 run speedf10 60 "" "300 key 0xe1 1\n$(key 0x43 302)306 key 0xe1 0\n1000 quit\n" "$REAL"
-    # The same on a slower Pi, where a tick's work takes 20 ms (as on the
-    # Pi 4): SDLTRS then didn't wait at all, and it ran as fast as it could.
-    mkdir -p "$OUT/speedslow"
-    printf 'model = 4\nromfile3 = ./roms/model3.rom\nnofdc\n' > "$OUT/speedslow/bmtrs80.t8c"
-    BMTRS80_SIM_WORK_US=20000 BMTRS80_DEBUG_PC=1 run speedslow 60 "" "$(key $F12 300)$(downs 5 310)$(key $ENTER 340)1000 quit\n" "$REAL"
-    for t in restart f10 slow; do
-        pc=$(grep "speed [0-9]*% model" "$OUT/speed$t/log.txt" | tail -1 | sed 's/.*speed \([0-9]*\)%.*/\1/')
-        if [ -n "$pc" ] && [ "$pc" -ge 98 ] && [ "$pc" -le 102 ]; then
-            pass "speed$t: a Model 4 at ${pc}% after it"
-        else
-            fail speed$t "a Model 4 at ${pc:-?}% after it"
-        fi
-    done
-    # Turbo is SDLTRS's to pace: faster.
-    mkdir -p "$OUT/speedturbo"
-    printf 'model = 3\nromfile3 = ./roms/model3.rom\nnofdc\nturbo\n' > "$OUT/speedturbo/bmtrs80.t8c"
-    BMTRS80_DEBUG_PC=1 run speedturbo 60 "" "600 quit\n" "$REAL"
-    pc=$(grep "speed [0-9]*% model" "$OUT/speedturbo/log.txt" | tail -1 | sed 's/.*speed \([0-9]*\)%.*/\1/')
-    if [ -n "$pc" ] && [ "$pc" -ge 150 ]; then
-        pass "speedturbo: turbo runs faster (${pc}%)"
-    else
-        fail speedturbo "turbo at ${pc:-?}%"
-    fi
-    # With its disk controller and no disk, a Model III asks "Diskette?":
-    # BMTRS80 holds Break for it, and it asks about the cassette instead.
-    mkdir -p "$OUT/model3fdc"
-    printf 'model = 3\nromfile3 = ./roms/model3.rom\nfdc\n' > "$OUT/model3fdc/bmtrs80.t8c"
-    run model3fdc 60 "" "200 text\n201 quit\n" "$REAL"
-    check_text model3fdc "Cass\?" "no disk in drive :0: Break held, Cass?"
-    # LDOS 5.3.1 (tools/get_ldos.sh, as on the SD card): each model's DOS
-    # goes in drive :0 by itself, and starts.
-    if "$ROOT/tools/get_ldos.sh" "$OUT/ldos-card" 2>/dev/null; then
-        for m in 1 3; do
-            mkdir -p "$OUT/ldos$m/disks"
-            cp "$OUT/ldos-card/disks/"*.dsk "$OUT/ldos$m/disks/"
-            printf 'model = %s\nromfile1 = ./roms/level2.rom\nromfile3 = ./roms/model3.rom\ndiskdir = ./disks/\n' $m > "$OUT/ldos$m/bmtrs80.t8c"
-            run ldos$m 60 "" "500 text\n501 quit\n" "$REAL"
-        done
-        check_log ldos1 "ld1-531\.dsk in drive :0" "the Model I gets LDOS 5.3.1 for the Model I"
-        check_text ldos1 "L D O S - THE LOGICAL DISK OPERATING SYSTEM - VER 5\.3\.1" "and starts it"
-        check_log ldos3 "ld3-531\.dsk in drive :0" "the Model III gets LDOS 5.3.1 for the Model III"
-        check_text ldos3 "L D O S - The Logical Disk Operating System - Ver 5\.3\.1" "and starts it"
-        # Disks, Start in BASIC (four down): drive :0 emptied, the Model I
-        # goes to BASIC; with auto_dos=0 no DOS goes in at all.
-        mkdir -p "$OUT/basic1/disks" "$OUT/nodos1/disks"
-        cp "$OUT/ldos-card/disks/"*.dsk "$OUT/basic1/disks/"
-        cp "$OUT/ldos-card/disks/"*.dsk "$OUT/nodos1/disks/"
-        for t in basic1 nodos1; do
-            printf 'model = 1\nromfile1 = ./roms/level2.rom\ndiskdir = ./disks/\n' > "$OUT/$t/bmtrs80.t8c"
-        done
-        run basic1 60 "" "$(key $F12 300)$(key $ENTER 320)$(downs 4 330)$(key $ENTER 350)500 text\n501 quit\n" "$REAL"
-        check_log basic1 "starting in BASIC" "Disks, Start in BASIC"
-        check_text basic1 "MEMORY SIZE" "the Model I goes to BASIC"
-        run nodos1 60 "auto_dos=0" "400 text\n401 quit\n" "$REAL"
-        if grep -q "in drive :0" "$OUT/nodos1/log.txt"; then
-            fail nodos1 "auto_dos=0 still put a DOS in drive :0"
-        else
-            pass "nodos1: auto_dos=0 puts no DOS in drive :0"
-        fi
-        check_text nodos1 "MEMORY SIZE" "and the Model I goes to BASIC"
-    else
-        echo "(LDOS 5.3.1 left out: it couldn't be fetched)"
-    fi
+# The ThunderClock Plus in slot 2 (its ROM from MAME's a2thunpl.zip): in
+# its slot, and the Apple III still starts; without its ROM, said so.
+TC_ROM="$CACHE/thunderclock plus rom.bin"
+if [ -f "$ROMS/a2thunpl.zip" ]; then
+    unzip -p "$ROMS/a2thunpl.zip" "thunderclock plus rom.bin" > "$TC_ROM" 2>/dev/null
+fi
+if [ -s "$TC_ROM" ]; then
+    card clock busbasic123.dsk
+    cp "$TC_ROM" "$OUT/clock/roms/"
+    run clock "slot2=thclock disk1=./disks/busbasic123.dsk" '2400 text\n2401 quit\n'
+    check_log clock "ThunderClock Plus card in slot 2" "the ThunderClock Plus is in slot 2"
+    check_text clock "BLOCKS FREE: 1 " "and SOS starts with it"
+    card noclockrom
+    run noclockrom "slot2=thclock" '60 quit\n'
+    check_log noclockrom "no roms/thunderclock plus rom.bin" "a card without its ROM is reported"
 else
-    echo "(Set BMTRS80_ROMS to a folder with MAME's trs80l2.zip and trs80m3.zip to test the Model I and III too.)"
+    echo "(The ThunderClock test needs MAME's a2thunpl.zip in BMAPPLE3_ROMS.)"
 fi
+
+# PCPI's Applicard (its Z80, ROM from MAME's a2aplcrd.zip) in slot 3: the
+# user's cpmboot.po starts CP/M 2.2, and DIR lists the disk (as on MAME).
+AC_ROM=$CACHE/applicard-v9.bin
+[ -f "$ROMS/a2aplcrd.zip" ] && unzip -p "$ROMS/a2aplcrd.zip" applicard-v9.bin > "$AC_ROM" 2>/dev/null
+if [ -n "$IMAGES" ] && [ -f "$IMAGES/cpmboot.po" ] && [ -s "$AC_ROM" ]; then
+    card cpm "$IMAGES/cpmboot.po"
+    cp "$AC_ROM" "$OUT/cpm/roms/"
+    run cpm "slot3=applicard disk1=./disks/cpmboot.po" '3600 type DIR\\n\n4200 text\n4200 savestate 2\n4201 quit\n'
+    check_log cpm "PCPI Applicard \\(CP/M\\) card in slot 3" "the Applicard is in slot 3"
+    check_text cpm "^CP/M Ver 2.2" "CP/M 2.2 starts on its Z80"
+    check_text cpm "^A: DUMP +COM : ASM +COM : PIP +COM" "and DIR lists the disk"
+    # a state of it, loaded with no cards set: the Applicard is put in
+    # and its Z80 carries on
+    card cpmstate "$IMAGES/cpmboot.po"
+    cp "$AC_ROM" "$OUT/cpmstate/roms/" && cp -R "$OUT/cpm/states" "$OUT/cpmstate/"
+    run cpmstate "" '100 loadstate 2\n200 type STAT\\n\n600 text\n601 quit\n'
+    check_log cpmstate "PCPI Applicard \\(CP/M\\) card in slot 3" "a CP/M state puts the Applicard in slot 3"
+    check_text cpmstate "^A: R/W, Space: " "and CP/M carries on (STAT)"
+else
+    echo "(The Applicard test needs BMAPPLE3_IMAGES with cpmboot.po and MAME's a2aplcrd.zip.)"
+fi
+
+# The CFFA card and a hard disk: the user's apple3.hd (MAME's CHD, made a
+# raw image with chdman, then as it is) with BOS on .D1, as their MAME
+# setup has it.
+CFFA_ROM=$CACHE/cffa20ee02.bin
+if [ -f "$ROMS/cffa20ee02.bin" ]; then
+    cp "$ROMS/cffa20ee02.bin" "$CFFA_ROM"
+elif [ -f "$ROMS/a2cffa02.zip" ]; then
+    unzip -p "$ROMS/a2cffa02.zip" cffa20ee02.bin > "$CFFA_ROM" 2>/dev/null
+fi
+CHDMAN=${BMAPPLE3_CHDMAN:-$(dirname "$ROMS")/chdman}
+if [ -n "$IMAGES" ] && [ -f "$IMAGES/apple3.hd" ] && [ -f "$IMAGES/bosboot.dsk" ] \
+   && [ -s "$CFFA_ROM" ] && [ -x "$CHDMAN" ]; then
+    card hd "$IMAGES/bosboot.dsk"
+    cp "$CFFA_ROM" "$OUT/hd/roms/"
+    mkdir -p "$OUT/hd/harddisks"
+    "$CHDMAN" extracthd -i "$IMAGES/apple3.hd" -o "$OUT/hd/harddisks/apple3.hdv" > /dev/null 2>&1
+    # BOS lists the hard disk's programs; Business BASIC starts from it
+    # (two Right arrows and Return), saves a program there...
+    LAUNCH='2400 key 0x4f 1\n2404 key 0x4f 0\n2440 key 0x4f 1\n2444 key 0x4f 0\n2480 key 0x28 1\n2484 key 0x28 0\n'
+    run hd "disk1=./disks/bosboot.dsk hd1=./harddisks/apple3.hdv" \
+        "2300 text\n${LAUNCH}4200 text\n4210 type 10 PRINT \"HELLO FROM THE HARD DISK\"\\\\nSAVE HDTEST\\\\n\n4800 quit\n"
+    check_log hd "CFFA 2.0 CompactFlash card in slot 1" "hd1= puts the CFFA card in slot 1"
+    check_cfg hd bmapple3.cfg "^slot1=cffa2" "and keeps it there"
+    check_text hd "Apple Writer ///" "BOS lists the hard disk's programs"
+    check_text hd "Apple Business BASIC v1.23" "Business BASIC starts from the hard disk"
+    # ...which is there after a restart
+    mkdir -p "$OUT/hd2/roms" && cp "$ROM" "$CFFA_ROM" "$OUT/hd2/roms/"
+    run hd2 "disk1=../hd/disks/bosboot.dsk hd1=../hd/harddisks/apple3.hdv" \
+        "${LAUNCH}4200 type RUN HDTEST\\\\n\n4700 text\n4701 quit\n"
+    check_text hd2 "^HELLO FROM THE HARD DISK" "a program saved on the hard disk runs after a restart"
+    # MAME's CHD itself, read and written in place (it holds only the hunks
+    # written so far: 5 MB of its 32), and chdman reads back what was written
+    cp "$IMAGES/apple3.hd" "$OUT/hd/harddisks/mame.chd"
+    mkdir -p "$OUT/hdchd/roms" && cp "$ROM" "$CFFA_ROM" "$OUT/hdchd/roms/"
+    run hdchd "disk1=../hd/disks/bosboot.dsk hd1=../hd/harddisks/mame.chd" \
+        "2300 text\n${LAUNCH}4200 text\n4210 type 10 PRINT \"HELLO FROM THE CHD\"\\\\nSAVE HDTEST\\\\n\n4800 quit\n"
+    check_text hdchd "Apple Writer ///" "BOS lists the programs on MAME's CHD"
+    mkdir -p "$OUT/hdchd2/roms" && cp "$ROM" "$CFFA_ROM" "$OUT/hdchd2/roms/"
+    run hdchd2 "disk1=../hd/disks/bosboot.dsk hd1=../hd/harddisks/mame.chd" \
+        "${LAUNCH}4200 type RUN HDTEST\\\\n\n4700 text\n4701 quit\n"
+    check_text hdchd2 "^HELLO FROM THE CHD" "a program saved on the CHD runs after a restart"
+    "$CHDMAN" extracthd -i "$OUT/hd/harddisks/mame.chd" -o "$OUT/hd/harddisks/back.hdv" > /dev/null 2>&1
+    if grep -aq "HELLO FROM THE CHD" "$OUT/hd/harddisks/back.hdv" 2>/dev/null; then
+        pass "hdchd: and chdman reads it from the CHD"
+    else
+        fail hdchd "chdman doesn't find the program in out/hd/harddisks/mame.chd"
+    fi
+    # a compressed CHD is refused, with what to do
+    "$CHDMAN" copy -i "$IMAGES/apple3.hd" -o "$OUT/hd/harddisks/packed.chd" > /dev/null 2>&1
+    mkdir -p "$OUT/hdpacked/roms" && cp "$ROM" "$CFFA_ROM" "$OUT/hdpacked/roms/"
+    run hdpacked "disk1=../hd/disks/bosboot.dsk hd1=../hd/harddisks/packed.chd" '60 quit\n'
+    check_log hdpacked "packed.chd is a compressed CHD: chdman" "a compressed CHD is refused, with what to do"
+    rm -f "$OUT/hd/harddisks/"*   # 37 MB each
+else
+    echo "(The hard disk tests need BMAPPLE3_IMAGES with apple3.hd and bosboot.dsk, MAME's a2cffa02.zip and chdman.)"
+fi
+
+# More of MAME's cards: the Mockingboard, the Mouse Card and the Grafex-32
+# with Business BASIC; SOS starts with them, F10 shows the Grafex's screen
+# (its own size; black, as nothing has drawn) and back, and a state brings
+# them back.
+MOUSE_OK=0
+[ -s "$CARDROMS/341-0270-c.4b" ] && [ -s "$CARDROMS/341-0269.2b" ] && MOUSE_OK=1
+card cards busbasic123.dsk
+CARDS="slot1=mockingboard slot3=grafex"
+if [ $MOUSE_OK = 1 ]; then
+    cp "$CARDROMS/341-0270-c.4b" "$CARDROMS/341-0269.2b" "$OUT/cards/roms/"
+    CARDS="$CARDS slot2=mouse"
+fi
+run cards "$CARDS disk1=./disks/busbasic123.dsk" \
+    '2400 text\n2400 shot apple.ppm\n2410 key 0x43 1\n2412 key 0x43 0\n2430 shot grafex.ppm\n2440 key 0x43 1\n2442 key 0x43 0\n2460 shot back.ppm\n2461 savestate 3\n2462 quit\n'
+check_log cards "Mockingboard \\(sound\\) card in slot 1" "the Mockingboard is in slot 1"
+check_log cards "Grafex-32 \\(graphics, F10\\) card in slot 3" "the Grafex-32 is in slot 3"
+[ $MOUSE_OK = 1 ] && check_log cards "Apple II Mouse Card card in slot 2" "the Mouse Card is in slot 2"
+check_text cards "BLOCKS FREE: 1 " "SOS starts Business BASIC with them"
+if [ "$(head -c 15 "$OUT/cards/grafex.ppm" 2>/dev/null | sed -n 2p)" = "256 276" ] \
+   && [ "$(head -c 15 "$OUT/cards/back.ppm" 2>/dev/null | sed -n 2p)" = "560 384" ]; then
+    pass "cards: F10 shows the Grafex's screen, and the Apple III's again"
+else
+    fail cards "F10 doesn't switch to the Grafex's screen and back (out/cards/*.ppm)"
+fi
+card cardstate busbasic123.dsk
+cp "$OUT/cards/roms/"* "$OUT/cardstate/roms/" && cp -R "$OUT/cards/states" "$OUT/cardstate/"
+run cardstate "" '100 loadstate 3\n200 type PRINT 6*7\\n\n400 text\n401 quit\n'
+check_log cardstate "Grafex-32 \\(graphics, F10\\) card in slot 3" "a state with them puts them back"
+check_text cardstate "^42$" "and BASIC carries on"
+
+# The Titan /// Plus II (from apple3.org): its startup disk shows the
+# card's menu, as on MAME.
+if fetch titan3plus2.dsk "$A3ORG/system/Titan%20III%20Plus%20IIe%20Startup%20Disk.dsk" \
+    ef10790769a51df5f400f57d7bab9056f8703267865460e460988fe832017ea1; then
+    card titan titan3plus2.dsk
+    run titan "slot1=titan3plus2 disk1=./disks/titan3plus2.dsk" '1200 text\n1201 quit\n'
+    check_log titan "Titan /// Plus II card in slot 1" "the Titan /// Plus II is in slot 1"
+    check_text titan "TITAN +/// plus //e" "its startup disk shows the Titan's menu"
+    check_text titan "3\\) +START APPLE //e EMULATION" "with //e emulation"
+fi
+
+# Microsoft's SoftCard /// (its ROM from MAME's softcard3.zip; the CP/M
+# disk from apple3.org): CP/M 2.20 starts on its Z80 and DIR lists the disk,
+# as on MAME.
+if [ -s "$CARDROMS/softcard3.rom" ] && fetch softcard3-cpm.dsk "$A3ORG/system/os/APPLEIIICPM.DSK" \
+    702fd952a551a301def87383e548dc17f863e5b5bb998f861ccaff24628733bf; then
+    card softcard softcard3-cpm.dsk
+    cp "$CARDROMS/softcard3.rom" "$OUT/softcard/roms/"
+    run softcard "slot4=softcard3 disk1=./disks/softcard3-cpm.dsk" '600 text\n610 type DIR\\n\n700 text\n701 quit\n'
+    check_text softcard "^Apple SoftCard /// CP/M" "CP/M starts on the SoftCard ///"
+    check_text softcard "^A: DRIVER +SOS : ASM +COM" "and DIR lists the disk"
+else
+    echo "(The SoftCard /// test needs MAME's softcard3.zip in BMAPPLE3_ROMS.)"
+fi
+
+[ -z "$IMAGES" ] && echo "(Set BMAPPLE3_IMAGES to a folder with bosboot.dsk and demodisk.dsk to try them too.)"
 
 echo
 if [ $FAILED -eq 0 ]; then

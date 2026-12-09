@@ -1,12 +1,12 @@
 /*
- * osd.c - BMTRS80's on-screen display: menus, file browser, text entry.
+ * osd.c - BMApple3's on-screen display: menus, file browser, text entry.
  *
  * From BMCoco, BMApple2, BMAtariST and BMTI994A. Text is drawn in the
- * Model 4's characters (font_trs.h, from SDLTRS), each 8x10 character
+ * TRS-80 Model 4's characters (font_trs.h, from SDLTRS and xtrs), each 8x10 character
  * doubled to 16x20 pixels in a 640x460 area: 40 columns by 23 rows, the
- * TRS-80's 40 column width, green on black like its monitors.
+ * Apple III's 40 column width, green on black like a monitor of its day.
  *
- * This file is part of BMTRS80, a bare metal TRS-80 emulator for
+ * This file is part of BMApple3, a bare metal Apple III emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -19,7 +19,7 @@
 #include <sys/stat.h>
 
 #include "../host.h"
-#include "bmtrs80.h"
+#include "bmapple3.h"
 #include "osd.h"
 
 #define OSD_W 640
@@ -30,7 +30,7 @@
 #include "font_trs.h"
 
 /* RGB565 colours: a green screen's phosphor on black, the selection in
-   reverse video as the TRS-80 shows it. */
+   reverse video. */
 #define C_BG      0x0000  /* black: the background */
 #define C_TEXT    0x37ec  /* green: text */
 #define C_DIM     0x1c66  /* dark green: labels and hints */
@@ -50,7 +50,7 @@ static void flush_input(void);
 
 static uint16_t *osd_fb(int *pitch)
 {
-	return bmtrs80_framebuffer(pitch);
+	return bmapple3_framebuffer(pitch);
 }
 
 /* A glyph, each pixel drawn 2x2: 10 of its lines (the Model 4's
@@ -143,7 +143,7 @@ void osd_open(void)
 	closing = FALSE;
 	flush_input();
 	clear_screen();
-	bmtrs80_osd_view(TRUE);
+	bmapple3_osd_view(TRUE);
 }
 
 void osd_close(void)
@@ -154,7 +154,7 @@ void osd_close(void)
 	closing = FALSE;
 	flush_input();
 	clear_screen();
-	bmtrs80_osd_view(FALSE);
+	bmapple3_osd_view(FALSE);
 }
 
 int osd_is_open(void)
@@ -316,7 +316,7 @@ static int poll_input(int pads)
 	int usage, pressed, key;
 	double now = host_time();
 
-	if (bmtrs80_pending_requests()) {
+	if (bmapple3_pending_requests()) {
 		closing = TRUE;
 		return OSD_KEY_MENU;
 	}
@@ -328,7 +328,7 @@ static int poll_input(int pads)
 		}
 		if (usage == USAGE_POWER) {
 			/* Shut Down, as during play (platform.c). */
-			bmtrs80_request_power(1);
+			bmapple3_request_power(1);
 			closing = TRUE;
 			return OSD_KEY_MENU;
 		}
@@ -375,7 +375,7 @@ int osd_poll_key(int pads)
 	key = poll_input(pads);
 	if (key == OSD_KEY_NONE) {
 		/* Waits for the next display refresh. */
-		bmtrs80_idle();
+		bmapple3_idle();
 		host_video_present(TRUE);
 		if (!pads)
 			flush_pads();
@@ -617,7 +617,7 @@ void osd_message(const char *text, int wait)
 	int was_open = is_open;
 	if (!was_open)
 		osd_open();
-	draw_frame("BMTRS80", wait ? "Press any key" : NULL);
+	draw_frame("BMApple3", wait ? "Press any key" : NULL);
 	draw_wrapped(5, OSD_ROWS - 7, text, C_TEXT);
 	if (wait) {
 		osd_read_key();

@@ -1,5 +1,5 @@
 /*
- * font_trs.h - BMTRS80's menu font: characters 0x20-0x7e of SDLTRS's
+ * font_trs.h - BMApple3's menu font: characters 0x20-0x7e of SDLTRS's
  * TRS-80 character set 8 (trs_chars.c, from xtrs: Tim Mann and others),
  * 12 lines of 8 pixels each, the leftmost in bit 7. Made by tools/make_font.py.
  */

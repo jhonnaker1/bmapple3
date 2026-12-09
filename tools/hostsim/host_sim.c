@@ -1,10 +1,10 @@
 /*
- * host_sim.c - runs the BMTRS80 emulator port on a PC for testing.
+ * host_sim.c - runs the BMApple3 emulator port on a PC for testing.
  *
  * Implements src/host.h with a simulated display, sound output and input,
- * so SDLTRS and the port in src/port/ can be tested without a Raspberry Pi.
+ * so the Apple III core and the port in src/port/ can be tested without a Raspberry Pi.
  * Time is virtual: each display refresh advances the clock by one frame of
- * a 60 Hz (or BMTRS80_REFRESH Hz) display, so tests run as fast as the PC
+ * a 60 Hz (or BMAPPLE3_REFRESH Hz) display, so tests run as fast as the PC
  * allows.
  *
  * A script on standard input drives the test, one command per line:
@@ -21,31 +21,37 @@
  *   <frame> stat <path>            the same for stat(): dir, file or missing
  *   <frame> mouse <dx> <dy> <buttons>  the mouse moves (buttons: bit 0 left)
  *   <frame> shot <file.ppm>        save the visible screen
- *   <frame> text                   print the TRS-80's screen as text
+ *   <frame> text                   print the Apple III's screen as text
+ *   <frame> eject <n>              take the floppy out of drive .Dn
+ *   <frame> insert <n> <path>      put a floppy image in drive .Dn
+ *   <frame> savestate <n>          save the state in slot n (states/)
+ *   <frame> loadstate <n>          load the state in slot n
  *   <frame> audio                  print audio statistics
  *   <frame> webui <reboot|coldstart>  a request from the web UI
  *   <frame> run <path>             the web UI starts a file
  *   <frame> quit                   end the test
  *
- * BMTRS80_SIM_CONNECT_FRAMES=N makes background work (the modem's
+ * BMAPPLE3_SIM_CONNECT_FRAMES=N makes background work (the modem's
  * connecting) start N frames late, as a slow server would on the Pi.
  *
- * BMTRS80_SIM_WAV=FILE writes the sound played to a WAV file.
+ * BMAPPLE3_SIM_WAV=FILE writes the sound played to a WAV file.
+ * BMAPPLE3_SIM_REALTIME=1 keeps the virtual clock from running ahead of the
+ * real one (for tests against a real server over the serial port).
  *
- * BMTRS80_SIM_WORK_US=N makes each TRS-80 timer tick's work take N
+ * BMAPPLE3_SIM_WORK_US=N makes each frame's emulation work take N
  * microseconds of the virtual clock, as on a slower Pi.
  *
- * BMTRS80_SIM_TYPE_FRAMES=N holds each key typed N frames, and waits as
+ * BMAPPLE3_SIM_TYPE_FRAMES=N holds each key typed N frames, and waits as
  * long after it (3: LS-DOS 6 wants keys held longer, 8).
  *
- * BMTRS80_SIM_RATE=48000 plays the sound at the Pi 4 and 5's HDMI rate
+ * BMAPPLE3_SIM_RATE=48000 plays the sound at the Pi 4 and 5's HDMI rate
  * (the latency asked for is taken at 44.1 kHz, as there).
  *
- * With BMTRS80_LIVE=PORT it runs in real time instead, with no script: the
+ * With BMAPPLE3_LIVE=PORT it runs in real time instead, with no script: the
  * screen, keyboard, gamepads and sound are in a web page at
  * http://127.0.0.1:PORT/ (live.c, live.html). tools/hostsim/live.sh starts it.
  *
- * This file is part of BMTRS80, a bare metal TRS-80 emulator for
+ * This file is part of BMApple3, a bare metal Apple III emulator for
  * the Raspberry Pi. See LICENSE for licensing details.
  */
 
@@ -68,7 +74,7 @@
 #include "live.h"
 
 /* src/port/fswrap.c is built in, with its __real_ calls going straight to
-   the C library (the PC has no --wrap; SDLTRS's calls don't go through
+   the C library (the PC has no --wrap; the emulator's calls don't go through
    it, so on the PC only the menu's browser and the script's ls and stat
    see the USB sticks' folders). */
 DIR *__wrap_opendir(const char *path);
@@ -97,17 +103,20 @@ int __real_rename(const char *from, const char *to) { return rename(from, to); }
 int __real_mkdir(const char *path, mode_t mode) { return mkdir(path, mode); }
 
 /* From src/port/platform.c, called by the web UI on the Pi. */
-void bmtrs80_request_power(int power_off);
-void bmtrs80_request_coldstart(void);
+void bmapple3_request_power(int power_off);
+void bmapple3_request_coldstart(void);
 void emu_autostart_interrupt(const char *path);
-void bmtrs80_screen_text(char *out, size_t size);
+void bmapple3_screen_text(char *out, size_t size);
+int bmapple3_set_disk(int drive, const char *path);
+int bmapple3_save_state(int n);
+int bmapple3_load_state(int n);
 
 /* ---- Options ---------------------------------------------------------------- */
 
 static const char *option(const char *name)
 {
 	static char buf[1024];
-	const char *cmdline = getenv("BMTRS80_CMDLINE");
+	const char *cmdline = getenv("BMAPPLE3_CMDLINE");
 	char *p, *save = NULL;
 	size_t n = strlen(name);
 	if (cmdline == NULL)
@@ -120,9 +129,9 @@ static const char *option(const char *name)
 	return NULL;
 }
 
-/* Settings changed by the menu, which win over BMTRS80_CMDLINE, as
-   bmtrs80.cfg does on the Pi. Saved to ./bmtrs80.cfg. */
-static char set_name[48][24], set_value[48][72];
+/* Settings changed by the menu, which win over BMAPPLE3_CMDLINE, as
+   bmapple3.cfg does on the Pi. Saved to ./bmapple3.cfg. */
+static char set_name[48][24], set_value[48][160];
 static int n_set;
 
 int host_option_set(const char *name, const char *value)
@@ -142,7 +151,7 @@ int host_option_set(const char *name, const char *value)
 
 int host_options_save(void)
 {
-	FILE *f = fopen("bmtrs80.cfg", "w");
+	FILE *f = fopen("bmapple3.cfg", "w");
 	int i;
 	if (f == NULL)
 		return 0;
@@ -151,10 +160,37 @@ int host_options_save(void)
 	return fclose(f) == 0;
 }
 
+/* bmapple3.cfg in the current folder (the card's root), read at the start
+   as the Pi reads it from the card */
+static void load_settings(void)
+{
+	static int loaded;
+	char line[256];
+	FILE *f;
+	if (loaded)
+		return;
+	loaded = 1;
+	f = fopen("bmapple3.cfg", "r");
+	if (f == NULL)
+		return;
+	while (fgets(line, sizeof line, f)) {
+		char *eq = strchr(line, '='), *end;
+		if (line[0] == '#' || eq == NULL)
+			continue;
+		*eq = '\0';
+		end = eq + 1 + strcspn(eq + 1, "\r\n");
+		*end = '\0';
+		host_option_set(line, eq + 1);
+	}
+	fclose(f);
+}
+
 const char *host_option(const char *name, const char *default_value)
 {
-	const char *v = option(name);
+	const char *v;
 	int i;
+	load_settings();
+	v = option(name);
 	for (i = 0; i < n_set; i++)
 		if (strcmp(set_name[i], name) == 0)
 			v = set_value[i];
@@ -185,7 +221,7 @@ static double now = 0.0;
 static double refresh = 60.0;
 static double refresh_later = 0.0;  /* refresh rate after start up */
 static volatile long frame = 0;
-static long connect_frames = 0;  /* BMTRS80_SIM_CONNECT_FRAMES */
+static long connect_frames = 0;  /* BMAPPLE3_SIM_CONNECT_FRAMES */
 static long presents = 0;
 
 static void tick(void);
@@ -221,14 +257,14 @@ void host_sleep_us(unsigned us)
 	tick();
 }
 
-/* BMTRS80_SIM_WORK_US: how long the emulator's work between yields takes
+/* BMAPPLE3_SIM_WORK_US: how long the emulator's work between yields takes
    on the virtual clock (a Pi slower than the PC): the emulator yields once
-   a TRS-80 timer tick. */
+   a frame. */
 void host_yield(void)
 {
 	static double work = -1.0;
 	if (work < 0.0) {
-		const char *v = getenv("BMTRS80_SIM_WORK_US");
+		const char *v = getenv("BMAPPLE3_SIM_WORK_US");
 		work = v != NULL ? atof(v) / 1e6 : 0.0;
 	}
 	if (live)
@@ -239,7 +275,7 @@ void host_yield(void)
 
 /* ---- Sound ---------------------------------------------------------------- */
 
-/* The output's rate: the VideoCore's 44100 Hz, or BMTRS80_SIM_RATE (48000
+/* The output's rate: the VideoCore's 44100 Hz, or BMAPPLE3_SIM_RATE (48000
    for the Pi 4 and 5's HDMI, which take the latency at 44100 Hz). */
 static unsigned hw_rate = 44100;
 #define HW_RATE hw_rate
@@ -274,7 +310,7 @@ static void sound_advance(void)
 
 unsigned host_sound_open(unsigned freq, int channels, unsigned latency_frames)
 {
-	const char *rate = getenv("BMTRS80_SIM_RATE");
+	const char *rate = getenv("BMAPPLE3_SIM_RATE");
 	(void) freq;
 	if (rate != NULL && atoi(rate) >= 8000)
 		hw_rate = (unsigned) atoi(rate);
@@ -295,7 +331,7 @@ unsigned host_sound_free_frames(void)
 	return snd_buffered >= cap ? 0 : (unsigned) (cap - snd_buffered);
 }
 
-/* BMTRS80_SIM_WAV=FILE: everything played, as a WAV file (its header is
+/* BMAPPLE3_SIM_WAV=FILE: everything played, as a WAV file (its header is
    written again as it grows, so it's whole however the run ends). */
 static FILE *wav;
 static unsigned long wav_bytes;
@@ -329,7 +365,7 @@ static void wav_write(const int16_t *samples, unsigned frames)
 {
 	static int tried;
 	if (!tried) {
-		const char *name = getenv("BMTRS80_SIM_WAV");
+		const char *name = getenv("BMAPPLE3_SIM_WAV");
 		tried = 1;
 		if (name != NULL && (wav = fopen(name, "wb")) != NULL)
 			wav_header();
@@ -340,11 +376,11 @@ static void wav_write(const int16_t *samples, unsigned frames)
 	wav_header();
 }
 
-/* BMTRS80_SOUND_MIN_MS sets the board's shortest buffer (none by
+/* BMAPPLE3_SOUND_MIN_MS sets the board's shortest buffer (none by
    default), as the Pi 4 and 5 have one (src/av/sound.cpp). */
 unsigned host_sound_min_buffer_ms(void)
 {
-	const char *ms = getenv("BMTRS80_SOUND_MIN_MS");
+	const char *ms = getenv("BMAPPLE3_SOUND_MIN_MS");
 	return ms ? (unsigned) atoi(ms) : 0;
 }
 
@@ -480,7 +516,7 @@ int host_pad_axis(int pad, int axis)
 int host_gpio_joystick(int port) { return port >= 0 && port < 2 ? gpio[port] : 0; }
 
 /* The USB sticks are the folders usb/, usb2/ and usb3/ in the test's
-   directory. BMTRS80_USB=N has the first N plugged in from the start; the
+   directory. BMAPPLE3_USB=N has the first N plugged in from the start; the
    script's "usb" command plugs one in or pulls it out. */
 static unsigned usb_stick[HOST_USB_STICKS];
 static unsigned usb_sticks;
@@ -488,7 +524,7 @@ static int usb_started;
 
 static void usb_start(void)
 {
-	const char *env = getenv("BMTRS80_USB");
+	const char *env = getenv("BMAPPLE3_USB");
 	int n, count = env ? atoi(env) : 0;
 	if (usb_started)
 		return;
@@ -573,7 +609,7 @@ static void type_step(void)
 	{
 		static int pace = -1;
 		if (pace < 0) {
-			const char *v = getenv("BMTRS80_SIM_TYPE_FRAMES");
+			const char *v = getenv("BMAPPLE3_SIM_TYPE_FRAMES");
 			pace = v != NULL && atoi(v) > 0 ? atoi(v) : 3;
 		}
 		typing_wait = pace - 1;
@@ -663,17 +699,29 @@ static void run_script(void)
 			usb_stick[stick - 1] = in ? ++usb_sticks : 0;
 		} else if (strcmp(cmd, "run") == 0) {
 			emu_autostart_interrupt(line + n + 1);
+		} else if (strcmp(cmd, "eject") == 0 || strcmp(cmd, "insert") == 0) {
+			/* eject N / insert N PATH: a floppy in drive .DN */
+			int drive = 0, k = 0;
+			char path[256] = "";
+			sscanf(line + n, "%d %n", &drive, &k);
+			if (cmd[0] == 'i')
+				sscanf(line + n + k, "%255s", path);
+			bmapple3_set_disk(drive - 1, cmd[0] == 'i' ? path : NULL);
+		} else if (strcmp(cmd, "savestate") == 0 || strcmp(cmd, "loadstate") == 0) {
+			int slot = atoi(line + n);
+			int rc = cmd[0] == 's' ? bmapple3_save_state(slot) : bmapple3_load_state(slot);
+			fprintf(stderr, "[sim] frame %ld: %s %d: %d\n", frame, cmd, slot, rc);
 		} else if (strcmp(cmd, "shot") == 0) {
 			screenshot(line + n + 1);
 		} else if (strcmp(cmd, "text") == 0) {
 			static char text[2200];
-			bmtrs80_screen_text(text, sizeof text);
+			bmapple3_screen_text(text, sizeof text);
 			fprintf(stderr, "[sim] frame %ld: screen:\n%s[sim] end of screen\n", frame, text);
 		} else if (strcmp(cmd, "webui") == 0) {
 			if (strstr(line + n, "reboot"))
-				bmtrs80_request_power(0);
+				bmapple3_request_power(0);
 			else if (strstr(line + n, "coldstart"))
-				bmtrs80_request_coldstart();
+				bmapple3_request_coldstart();
 		} else if (strcmp(cmd, "audio") == 0) {
 			fprintf(stderr, "[sim] frame %ld: audio written %ld frames in %ld writes, "
 			        "queue before write min %.0f, after write max %.0f, underruns %ld, "
@@ -723,6 +771,21 @@ static void tick(void)
 		return;
 	}
 	long f = (long) (now * refresh + 1e-6);
+	/* BMAPPLE3_SIM_REALTIME: the virtual clock waits for the real one, for
+	   tests against a real server (a serial link's ADTPro) */
+	{
+		static int realtime = -1;
+		static double start;
+		if (realtime < 0) {
+			realtime = getenv("BMAPPLE3_SIM_REALTIME") != NULL;
+			start = real_time() - now;
+		}
+		if (realtime) {
+			double ahead = now - (real_time() - start);
+			if (ahead > 0.0)
+				usleep((useconds_t) (ahead * 1e6));
+		}
+	}
 	while (frame < f) {
 		frame++;
 		type_step();
@@ -775,7 +838,7 @@ void host_power_off(void)
 
 int host_network_address(char *address, unsigned size)
 {
-	const char *ip = getenv("BMTRS80_IP");
+	const char *ip = getenv("BMAPPLE3_IP");
 	if (ip == NULL || frame < 100)
 		return 0;
 	snprintf(address, size, "%s", ip);
@@ -817,6 +880,28 @@ int host_tcp_connect(const char *host, const char *port)
 	}
 	freeaddrinfo(info);
 	return fd < 0 ? -1 : fd;
+}
+
+int host_tcp_accept(int port)
+{
+	struct sockaddr_in a;
+	int one = 1, fd, c;
+	fd = socket(AF_INET, SOCK_STREAM, 0);
+	if (fd < 0)
+		return -1;
+	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+	memset(&a, 0, sizeof a);
+	a.sin_family = AF_INET;
+	a.sin_port = htons((unsigned short) port);
+	a.sin_addr.s_addr = htonl(INADDR_ANY);
+	if (bind(fd, (struct sockaddr *) &a, sizeof a) < 0 || listen(fd, 1) < 0) {
+		close(fd);
+		return -1;
+	}
+	fprintf(stderr, "[sim] listening on port %d\n", port);
+	c = accept(fd, NULL, NULL);
+	close(fd);
+	return c < 0 ? -1 : c;
 }
 
 int host_tcp_recv(int connection, void *buffer, unsigned size)
@@ -875,7 +960,7 @@ void host_network_status(char *text, unsigned size)
 		snprintf(text, size, "Off");
 }
 
-/* BMTRS80_WIFI=1 pretends Wi-Fi is running, with a few networks around. */
+/* BMAPPLE3_WIFI=1 pretends Wi-Fi is running, with a few networks around. */
 int host_wifi_scan(struct host_wifi_ap *aps, int max)
 {
 	static const struct host_wifi_ap found[] = {
@@ -885,7 +970,7 @@ int host_wifi_scan(struct host_wifi_ap *aps, int max)
 		{"AppleNet", -60, 0},
 	};
 	int i, n = (int) (sizeof(found) / sizeof(found[0]));
-	if (getenv("BMTRS80_WIFI") == NULL)
+	if (getenv("BMAPPLE3_WIFI") == NULL)
 		return -1;
 	for (i = 0; i < n && i < max; i++)
 		aps[i] = found[i];
@@ -934,7 +1019,7 @@ int host_set_log_destination(int destination)
 	return 1;
 }
 
-extern void bmtrs80_main(void);
+extern void bmapple3_main(void);
 
 /* For live.c */
 void sim_push_key(int usage, int pressed)
@@ -959,23 +1044,44 @@ const uint16_t *sim_screen(int *w, int *h, int *pitch)
 	return fb ? fb + view_y * fb_pitch + view_x : NULL;
 }
 
+static void *emulator_thread(void *arg)
+{
+	(void) arg;
+	bmapple3_main();
+	return NULL;
+}
+
 int main(void)
 {
-	const char *r = getenv("BMTRS80_LIVE");
+	const char *r = getenv("BMAPPLE3_LIVE");
 	if (r) {
 		live = 1;
 		if (!live_init(atoi(r)))
 			return 1;
 	}
-	r = getenv("BMTRS80_REFRESH");
+	r = getenv("BMAPPLE3_REFRESH");
 	if (r)
 		refresh = atof(r);
-	r = getenv("BMTRS80_SIM_CONNECT_FRAMES");
+	r = getenv("BMAPPLE3_SIM_CONNECT_FRAMES");
 	if (r)
 		connect_frames = atol(r);
-	r = getenv("BMTRS80_REFRESH_LATER");
+	r = getenv("BMAPPLE3_REFRESH_LATER");
 	if (r)
 		refresh_later = atof(r);
-	bmtrs80_main();
+	/* BMAPPLE3_SIM_STACK_KB=N runs the emulator on a stack of N KB, as a
+	   Circle core has (KERNEL_STACK_SIZE, 128 KB): the PC's 8 MB hides
+	   big local variables */
+	r = getenv("BMAPPLE3_SIM_STACK_KB");
+	if (r && atoi(r) > 0) {
+		pthread_attr_t attr;
+		pthread_t thread;
+		pthread_attr_init(&attr);
+		pthread_attr_setstacksize(&attr, (size_t) atoi(r) * 1024);
+		if (pthread_create(&thread, &attr, emulator_thread, NULL) != 0)
+			return 1;
+		pthread_join(thread, NULL);
+		return 0;
+	}
+	bmapple3_main();
 	return 0;
 }

@@ -1,122 +1,110 @@
-# BMTRS80
+# BMApple3
 
-BMTRS80 is a bare metal TRS-80 emulator for the Raspberry Pi. It runs
-[SDLTRS](https://codeberg.org/JenGun/SDLTRS), Jens Guenther's and Mark
-Grebe's SDL port of Tim Mann's [xtrs](https://tim-mann.org/xtrs.html),
+BMApple3 is a bare metal Apple III emulator for the Raspberry Pi. It runs
 directly on the hardware, with no Linux underneath, the same way
 [BMC64](https://github.com/randyrossi/bmc64) does for the Commodore 64,
 [BMA800XL](https://github.com/aminch/bma800xl) for the Atari 800XL,
 [BMCoco](https://github.com/jhonnaker1/bmcoco) for the Tandy Color Computer,
 [BMApple2](https://github.com/jhonnaker1/bmapple2) for the Apple II,
-[BMAtariST](https://github.com/jhonnaker1/bmatarist) for the Atari ST and
-[BMTI994A](https://github.com/jhonnaker1/bmti994a) for the TI-99/4A.
+[BMAtariST](https://github.com/jhonnaker1/bmatarist) for the Atari ST,
+[BMTI994A](https://github.com/jhonnaker1/bmti994a) for the TI-99/4A and
+[BMTRS80](https://github.com/jhonnaker1/bmtrs80) for the TRS-80.
 
-BMTRS80 is based on BMTI994A, which is based on BMAtariST, BMApple2 and
-BMCoco, which is based on [BMA800XL](https://github.com/aminch/bma800xl)
-by Adam Minchinton, which is based on
-[BMC64](https://github.com/randyrossi/bmc64) by Randy Rossi. The emulator is
-replaced by SDLTRS; the kernel, display, sound, network and web UI come
-from those projects.
+There is no standalone open source Apple III emulator to build on, so
+BMApple3 has its own core: [MAME](https://www.mamedev.org/)'s Apple ///
+driver (by Nathan Woods and R. Belmont, BSD 3-Clause) ported onto the 6502
+and floppy disk code of Jawaid Bazyar's
+[GSSquared](https://github.com/jawaidbazyar2/gssquared) (GPL 3). MAME is
+the reference: BMApple3's screens are checked against MAME's, pixel for
+pixel.
 
-BMTRS80 wouldn't be possible without the work behind the open source
+BMApple3 is based on BMTRS80, which is based on BMTI994A, BMAtariST,
+BMApple2 and BMCoco, which is based on
+[BMA800XL](https://github.com/aminch/bma800xl) by Adam Minchinton, which is
+based on [BMC64](https://github.com/randyrossi/bmc64) by Randy Rossi. The
+kernel, display, sound, network and web UI come from those projects.
+
+BMApple3 wouldn't be possible without the work behind the open source
 projects it builds on. Thanks to their authors and contributors for making
 it available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
 
-- Emulates the TRS-80 **Model I, Model III, Model 4 and Model 4P**, and
-  SDLTRS's clones (the EACA Video Genie and Genie III, the LNW80, the
-  Prologica CP-500 and others), with SDLTRS's Z80, its video (64x16 and
-  80x24 text, and its hi-res graphics boards), floppy disk controllers,
-  hard disks, cassette and sound
-- Floppy disks in drives :0 to :3 (JV1, JV3 and DMK images), written as the
-  TRS-80 writes; hard disks, cassettes (`.cas`, `.cpt`, `.wav`) and
-  programs (`.cmd`, loaded and run)
-- The Model 4P needs no Tandy ROM: SDLTRS's free boot ROM (Peter
-  Cervasio's, from xtrs) starts LS-DOS 6.3.1 from a disk
-- Disks and programs on the SD card or on up to three USB sticks
-- USB keyboards with the TRS-80's keys where an American keyboard has them;
-  USB gamepads or joysticks wired to the GPIO header as the TRS-80's
-  joystick; USB mice for programs that use SDLTRS's mouse driver
-- Saved states: ten slots, the whole machine
+- Emulates the **Apple III** with 128, 256 or 512K: its banked memory, the
+  6502's extended addressing, the two 6522s, the 6551 serial port, the
+  clock, the keyboard, the bell and the 6-bit sound DAC
+- All six video modes: 40 and 80 column text, and the 280, 560 and 140 dot
+  graphics, in colour or on a green, amber or white monitor
+- The built-in drive (.D1) and three external ones (.D2 to .D4): 140K
+  images (`.dsk`, `.do`, `.po`, `.nib`) and bit-stream images (`.woz`),
+  written back when the drive stops
+- Cards for the four slots: the CFFA 2.0 CompactFlash card (two hard
+  disks: raw images or MAME's `.chd`), the ThunderClock Plus and PCPI's
+  Applicard (CP/M on a Z80); and, tried only in the PC simulator so far,
+  the rest of MAME's: the Focus Drive and CMS SCSI II hard disk cards, the
+  Titan /// Plus II, Microsoft's SoftCard ///, the Mockingboard, the Apple II
+  Mouse Card and the Grafex-32 graphics card (F10)
+- Saved states: ten slots in the menu
+- The serial port: to a file, to a TCP server, or waiting for one (ADTPro)
+- Disks on the SD card or on up to three USB sticks
+- USB keyboards, with ALPHA LOCK and the two Apple keys; USB gamepads or
+  joysticks wired to the GPIO header as the Apple III's joystick
 - No shutdown needed: just switch it off
-- A menu (F12) in the Model 4's characters on a green screen: disks,
-  programs and cassettes, saved states, the model, the joystick, the
-  monitor's colour, video, sound and network; and SDLTRS's own menu (F7)
-  for everything else
+- A menu (F12): disks, hard disks, saved states, slots, memory, the serial port, the
+  joystick, the monitor's colour, video, sound and network
 - Optional Ethernet or Wi-Fi with BMC64's web UI: manage the SD card from a
-  browser and start disks and programs
+  browser and start disks
 
-## The TRS-80's ROMs
+## The Apple III's ROMs
 
-The Model I, III and 4 start from Tandy's ROMs, which are copyrighted and
-not included. Copy your own into the card's `roms` folder: `level2.rom`
-(the Model I) and `model3.rom` (the Model III and 4), or MAME's
-`trs80l2` and `trs80m3` sets unzipped, which BMTRS80 puts together into
-those files when it starts. See [docs/ROMS.txt](docs/ROMS.txt).
+The Apple III starts from Apple's 4K boot ROM, which is copyrighted and not
+included. Copy `apple3.rom` (from MAME's `apple3.zip`) into the card's
+`roms` folder. The cards have ROMs of their own, which go there too; see
+[docs/ROMS.txt](docs/ROMS.txt).
 
-The Model 4P needs none.
+## Disks
 
-## Disk operating systems
-
-Each model starts its own DOS by itself: when drive :0 is empty (or holds
-another model's), BMTRS80 puts the model's in it from the card's `disks`
-folder. Roy Soltoff and William Schroeder let anyone redistribute LDOS and
-LS-DOS ([Tim Mann's site](https://tim-mann.org/misosys.html)):
-
-| Model     | DOS                                        | On the card |
-|-----------|--------------------------------------------|-------------|
-| Model I   | LDOS 5.3.1 (`ld1-531.dsk`)                 | Yes |
-| Model III | LDOS 5.3.1 (`ld3-531.dsk`)                 | Yes |
-| Model 4   | LDOS 5.3.1 (`ld3-531.dsk`), in its Model III mode | Yes |
-| Model 4P  | LS-DOS 6.3.1 (`ld4-631.dsk`)               | No |
-
-LS-DOS 6.3.1 isn't on the card because its disk also has Microsoft's Model
-4 BASIC: get the Model 4 disk image (`ld4-631.zip`) from Tim Mann's site
-and put `ld4-631.dsk` in the `disks` folder. Their dates end in 2011
-(LDOS shows 2026 as 1926).
+SOS and the Apple III's software are Apple's and others', so there are no
+disks on the card: copy your disk images into its `disks` folder. Many are
+on [apple3.org](https://www.apple3.org/) and in the
+[Asimov archive](https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/apple3/).
 
 ## Supported hardware
 
-Every Pi the family runs on: the **Raspberry Pi 4 Model B and Pi 400**
-(`kernel8-rpi4.img`, 64-bit), the **Raspberry Pi 5, Pi 500 and Pi 500+**
-(`kernel_2712.img`, 64-bit), the **Raspberry Pi 3 Model B, B+ and A+ and
+Every Pi the family runs on: the **Raspberry Pi 5, Pi 500 and Pi 500+**
+(`kernel_2712.img`, 64-bit), the **Raspberry Pi 4 Model B and Pi 400**
+(`kernel8-rpi4.img`, 64-bit), the **Raspberry Pi 3 Model B, B+ and A+ and
 the Pi Zero 2 W** (`kernel8-32.img`), the **Pi 2 Model B** (`kernel7.img`)
-and the **Pi Zero and Zero W** (`kernel.img`). The TRS-80's Z80 at 1.77 to
-4 MHz is light work. It has been run on a Pi 5 and a Pi 4, every model
-at full speed; the Pi Zero, Zero 2 W, 2 and 3 haven't been tried yet. The
-menu shows the speed, as a percentage of the real machine's. On the Pi 4 and 5 the display runs at
-60 Hz, and the CRT effect and smooth scaling are drawn by the 3D GPU. See
-[docs/PI4.md](docs/PI4.md) and [docs/PI5.md](docs/PI5.md).
+and the **Pi Zero and Zero W** (`kernel.img`). It has been run on a Pi 5,
+at full speed; the other boards haven't been tried yet. The menu shows the
+speed, as a percentage of the real machine's. On the Pi 4 and 5 the
+display runs at 60 Hz, and the CRT effect and smooth scaling are drawn by
+the 3D GPU. See [docs/PI4.md](docs/PI4.md) and [docs/PI5.md](docs/PI5.md).
 
 ## Getting started
 
 1. Format an SD card as FAT32.
 2. Copy the contents of a release zip (or of `build/sdcard/` after building)
    to the root of the card.
-3. Copy your ROMs to the card's `roms` folder, and `ld4-631.dsk` to `disks`
-   for the Model 4P (see above).
-4. Boot the Pi with a USB keyboard connected. The first time, it is a Model
-   I starting LDOS 5.3.1 if `level2.rom` is there, and otherwise a Model
-   4P starting LS-DOS. Press **F12** for the menu: *Machine* changes the
-   model (and its DOS), *Disks* puts disks in the drives.
+3. Copy `apple3.rom` to the card's `roms` folder, and your disk images to
+   `disks`.
+4. Boot the Pi with a USB keyboard connected. Press **F12** for the menu:
+   *Disks* puts a disk in a drive, and *Start from the Disk in .D1* starts
+   SOS from it.
 
 ## Keys
 
-| Key           | On the TRS-80                                            |
-|---------------|----------------------------------------------------------|
-| F12           | BMTRS80's menu                                           |
-| F7            | SDLTRS's menu (models, memory, clones, hard disks...)    |
-| Esc           | Break                                                    |
-| Home, Delete  | Clear                                                    |
-| Arrow keys    | The arrow keys                                           |
-| F1 to F3      | The Model III and 4's F1 to F3 (on a Model I: _ \ ])     |
-| Left Ctrl     | Ctrl (Model 4), Clear (Model III)                        |
-| F10           | The reset button (Shift+F10 switches it off and on)      |
-| F11           | SDLTRS's list of its keys                                |
+| Key            | On the Apple III                                        |
+|----------------|---------------------------------------------------------|
+| F12            | BMApple3's menu                                         |
+| F11            | RESET; Ctrl+F11 is CTRL-RESET                           |
+| Caps Lock      | ALPHA LOCK (a locking key, on to start with)            |
+| Left Alt       | Open Apple                                              |
+| Right Alt      | Solid Apple                                             |
+| Arrow keys, Escape, Tab, Return | The Apple III's                        |
+| Numeric keypad | The Apple III's numeric keypad                          |
 
-Gamepads are the joystick: the left stick or D-pad moves, **A** or **B**
-fires, **X** types Space, **Y** and **Start** Enter. **Home**, or
-**Select+Start** together, opens the menu, where the D-pad moves, **A**
-chooses and **B** goes back.
+Gamepads are the joystick: the left stick or D-pad moves, **A** and **B**
+are its two buttons. **Home**, or **Select+Start** together, opens the
+menu, where the D-pad moves, **A** chooses and **B** goes back.
 
 See the [User Guide](docs/USER_GUIDE.md) for all the details, including the
 options in `cmdline.txt` and the GPIO joystick wiring. All the documents are
@@ -128,43 +116,43 @@ listed in [docs/README.md](docs/README.md).
 ./build_sdcard.sh
 ```
 
-builds everything (the kernels for all the boards; `./build_sdcard.sh pi4`
+builds everything (the kernels for all the boards; `./build_sdcard.sh pi5`
 builds one) and stages the SD card files in `build/sdcard/`. It works on
 Linux and macOS. See [docs/BUILDING.md](docs/BUILDING.md).
 
-BMTRS80 can also run on a PC, in a simulator, for testing and debugging
+BMApple3 can also run on a PC, in a simulator, for testing and debugging
 (with gdb, lldb or strace), and live in a web page: see
 [docs/SIMULATOR.md](docs/SIMULATOR.md).
 
 ## How it fits together
 
 ```
-src/main.cpp, kernel.cpp   Circle kernel: USB, GPIO, SD card; runs SDLTRS on core 1
+src/main.cpp, kernel.cpp   Circle kernel: USB, GPIO, SD card; runs the emulator on core 1
 src/fbl.cpp                Display (dispmanx layer, optional CRT shader), from BMC64
 src/vchiqsound*.cpp        Sound over HDMI or the headphone jack, from BMC64
 src/network.cpp, webui/    Ethernet / Wi-Fi and the web UI, from BMC64
 src/host.h                 What the kernel offers the emulator
-src/port/platform.c        The front end: starting SDLTRS, its hooks, settings
-src/port/compat/SDL.h      The part of SDL 1.2 SDLTRS uses...
-src/port/sdl_shim.c        ...done on the Pi: surfaces, events, clock, sound
-src/port/screen.c          SDLTRS's screen to the display
+src/apple3/                The Apple III core: MAME's Apple /// driver on GSSquared's 6502
+src/apple3/a3core.h        The core's C interface
+src/port/platform.c        The front end: the ROMs, disks, cards, settings, pacing
+src/port/screen.c          The Apple III's screen to the display, the monitor's colour
 src/port/audio.c           The sound output
-src/port/input.c           Keyboard, mouse, gamepads and GPIO joysticks into SDLTRS
-src/port/roms.c            The ROMs on the card
-src/port/menu.c, osd.c     The menu, drawn in the Model 4's characters
+src/port/input.c           Keyboard, gamepads and GPIO joysticks into the Apple III
+src/port/serial.c          The serial port: a file, TCP
+src/port/menu.c, osd.c     The menu
 src/port/usbsticks.c       USB sticks in the menu's file browser (with fswrap.c)
-src/port/sdltrs.mk         SDLTRS's source list
-third_party/sdltrs         SDLTRS (submodule)
+third_party/gssquared      GSSquared's 6502 and floppy disk code (vendored)
+third_party/z80            superzazu's Z80 emulator, for the Applicard (vendored)
 third_party/circle-stdlib  Circle and newlib (submodule)
 src/av/, src/v3d/, src/kms Shared Pi 4/5 video, GPU and display drivers
 tools/hostsim              Runs the emulator port on a PC for testing
+tools/a3run                Runs the core alone on a PC, for development
 ```
-
-SDLTRS is used unmodified: everything specific to BMTRS80 is in `src/`.
 
 ## Licence
 
-BMTRS80 is free software under the GNU General Public License version 3;
+BMApple3 is free software under the GNU General Public License version 3;
 see [LICENSE](LICENSE). It includes software from other projects under
-their own licences (SDLTRS under the BSD 2-Clause licence, with xtrs's
-notices); see [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+their own licences (MAME's Apple /// driver under the BSD 3-Clause licence,
+GSSquared under the GPL version 3, superzazu's Z80 under the MIT licence);
+see [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
