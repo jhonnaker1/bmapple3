@@ -26,6 +26,9 @@ macOS: the app isn't signed by Apple. The first time, open it, then
 allow it in System Settings, Privacy & Security ("Open Anyway").
 Windows: SmartScreen may warn about an unknown app; choose More info,
 Run anyway.
+Linux: the .AppImage is one file: make it executable (chmod +x, or the
+file's Properties) and run it. It needs glibc 2.35 or newer (Ubuntu
+22.04, Debian 12, Fedora 36 and later).
 
 BMApple3 is free software under the GNU General Public License version 3
 (LICENSE). It includes MAME's Apple /// driver (BSD 3-Clause), GSSquared

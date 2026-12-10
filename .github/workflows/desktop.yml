@@ -87,7 +87,9 @@ jobs:
           if-no-files-found: error
 
   linux:
-    runs-on: ubuntu-24.04
+    # The oldest Ubuntu GitHub offers: the program then runs on any Linux
+    # with its C library (glibc 2.35) or newer.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
 
@@ -120,6 +122,30 @@ jobs:
           cp src/desktop/icon/bmapple3.png dist/BMApple3/
           tar -C dist -czf dist/BMApple3-$(cat VERSION)-linux-x64.tar.gz BMApple3
           rm -rf dist/BMApple3
+
+      # One file that runs on most Linux distributions. SDL3 is in the
+      # program; it uses the computer's own X11 or Wayland and sound.
+      - name: AppImage
+        run: |
+          wget -q https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool-x86_64.AppImage" | sha256sum -c
+          chmod +x appimagetool-x86_64.AppImage
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/1024x1024/apps
+          cp build-desktop/BMApple3 AppDir/usr/bin/
+          cp src/desktop/bmapple3.desktop AppDir/
+          cp src/desktop/bmapple3.desktop AppDir/usr/share/applications/
+          cp src/desktop/icon/bmapple3.png AppDir/
+          cp src/desktop/icon/bmapple3.png AppDir/usr/share/icons/hicolor/1024x1024/apps/
+          ln -s usr/bin/BMApple3 AppDir/AppRun
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool-x86_64.AppImage AppDir \
+                dist/BMApple3-$(cat VERSION)-x86_64.AppImage
+          rm -rf AppDir
+
+      - name: The AppImage starts (no ROM, no display)
+        run: |
+          cd /tmp && rm -rf squashfs-root
+          "$GITHUB_WORKSPACE"/dist/BMApple3-*-x86_64.AppImage --appimage-extract > /dev/null
+          "$GITHUB_WORKSPACE"/tools/desktop_smoke.sh /tmp/squashfs-root/AppRun
 
       - uses: actions/upload-artifact@v7
         with:
