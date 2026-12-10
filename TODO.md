@@ -67,6 +67,6 @@
 - [ ] Step 4, Windows: run on real Windows (Open dialog, ROM prompt, sound, speed, SmartScreen)
 - [ ] Step 4, Linux: run with a display (X11 and Wayland, sound)
 - [ ] Mac: sound by ear, gamepads, Mouse card, an Intel Mac
-- [ ] Linux AppImage: built by desktop.yml on Ubuntu 22.04 (glibc 2.35) with appimagetool 1.9.1; not yet run in CI or on a Linux desktop
+- [x] Linux AppImage: desktop.yml on Ubuntu 22.04 with appimagetool 1.9.1 (1cbdca8); starts headless in CI; the binary needs glibc 2.34; not yet run on a Linux desktop
 - [ ] Optional: sign and notarize the Mac app (needs an Apple Developer ID)
 - [ ] A desktop release (not a pre-release) once Windows and Linux have been run, with an honest Tested section
