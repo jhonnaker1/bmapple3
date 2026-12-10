@@ -199,6 +199,24 @@ void bmapple3_set_ram(int kb)
 	power_on();
 }
 
+int bmapple3_set_boot_rom(const char *name)
+{
+	uint8_t other[4096];
+	char old[64];
+	snprintf(old, sizeof old, "%s", bmapple3_rom_name());
+	bmapple3_save_setting("rom", name);
+	if (bmapple3_load_rom(other) != 0) {
+		bmapple3_save_setting("rom", old);
+		return -1;
+	}
+	memcpy(rom, other, sizeof rom);
+	a3_set_rom(rom);
+	have_rom = TRUE;
+	bmapple3_release_keys();
+	power_on();
+	return 0;
+}
+
 void bmapple3_reset(int cold)
 {
 	bmapple3_release_keys();

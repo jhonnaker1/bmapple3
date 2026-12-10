@@ -28,6 +28,8 @@ extern "C" {
 
 /* rom: 4096 bytes (apple3.rom); ram_kb: 128, 256 or 512 */
 int a3_init(const uint8_t *rom, int ram_kb);
+/* Another 4K boot ROM, used from the next power-on. */
+void a3_set_rom(const uint8_t *rom);
 void a3_set_ram(int ram_kb);              /* takes effect at a3_power_on */
 int a3_ram_kb(void);
 void a3_power_on(void);                   /* cold start */

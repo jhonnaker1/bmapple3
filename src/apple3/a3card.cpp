@@ -298,6 +298,12 @@ void A3AtaDisk::command(Regs &r, uint8_t cmd)
     remaining = 0;
     pos = 0;
     writing = false;
+    if (!mounted()) {
+        /* as MAME's hard disk with no image: ready, but every command fails */
+        st |= ST_ERR;
+        r.error = ERR_ABRT;
+        return;
+    }
     switch (cmd) {
     case 0xEC:   /* IDENTIFY DEVICE */
         identify();
@@ -415,7 +421,7 @@ uint16_t A3IdeCard::ata_read(int reg)
     case 4: return regs.cyl_lo;
     case 5: return regs.cyl_hi;
     case 6: return regs.dev_head;
-    default: return d->mounted() ? d->status() : 0;
+    default: return d->status();   /* an empty drive is ready, as in MAME */
     }
 }
 
@@ -430,7 +436,7 @@ void A3IdeCard::ata_write(int reg, uint16_t data)
     case 4: regs.cyl_lo = (uint8_t)data; break;
     case 5: regs.cyl_hi = (uint8_t)data; break;
     case 6: regs.dev_head = (uint8_t)data; break;
-    case 7: if (d->mounted()) d->command(regs, (uint8_t)data); break;
+    case 7: d->command(regs, (uint8_t)data); break;
     }
 }
 

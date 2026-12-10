@@ -1093,6 +1093,11 @@ static void cpu_reset()
     m.core->reset(&m.cpu);
 }
 
+void a3_set_rom(const uint8_t *rom)
+{
+    memcpy(m.rom, rom, sizeof(m.rom));
+}
+
 int a3_init(const uint8_t *rom, int ram_kb)
 {
     memcpy(m.rom, rom, sizeof(m.rom));

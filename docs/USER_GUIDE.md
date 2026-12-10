@@ -34,9 +34,9 @@ menu. The cards for the slots have ROMs of their own, which go in the same
 folder; [ROMS.txt](ROMS.txt) (also `roms/README.txt` on the card) lists
 them all and the MAME sets they are in.
 
-`rom=` in `bmapple3.cfg` starts the Apple III from another boot ROM in the
-`roms` folder: `rom=soshdboot.bin` is Rob Justice's SOSHDBOOT, which
-starts SOS from a hard disk.
+*Boot ROM* under *Machine* (or `rom=` in `bmapple3.cfg`) starts the
+Apple III from another boot ROM in the `roms` folder: `soshdboot.bin` is
+Rob Justice's SOSHDBOOT, which starts SOS from a hard disk.
 
 ## Disks
 
@@ -83,7 +83,12 @@ SOS reaches a hard disk through a driver for the card in its
 `SOS.DRIVER` file, added with the System Configuration Program. Rob
 Justice's SOSHDBOOT boot ROM (`rom=soshdboot.bin`, in MAME's `apple3.zip`)
 starts SOS from a hard disk itself, with no floppy, if the disk has SOS's
-hard disk boot blocks and files on it. It goes to the hard disk only with
+hard disk boot blocks and files on it, as the disk images in his
+[soshdboot](https://github.com/robjustice/soshdboot) project have
+(`sos_selector_hd.po` starts Selector ///). Choose it under *Machine*,
+*Boot ROM*. It looks for the card from slot 4 down to slot 1 and stops
+at a Titan /// Plus II card, as in MAME: put the hard disk card in a
+higher slot than the Titan card (slot 4 and slot 1, say). It goes to the hard disk only with
 ALPHA LOCK up (Caps Lock off) when the Apple III is switched on; with it
 down (as BMApple3 starts) it starts from .D1 as the usual ROM does. Turn
 off *Alpha Lock* under *Machine*, then *Switch the Apple III Off and On*.
@@ -124,7 +129,10 @@ off *Alpha Lock* under *Machine*, then *Switch the Apple III Off and On*.
   Each needs its ROM in the `roms` folder; without it the menu says which
   file is missing and the slot stays empty.
 - **Serial Port**: where the Apple III's serial port goes (below).
-- **Boot ROM**: which boot ROM is in use.
+- **Boot ROM**: the Apple III's own (`apple3.rom`) or SOSHDBOOT
+  (`soshdboot.bin`, which starts SOS from a hard disk). A change is saved
+  and switches the Apple III off and on; if the ROM isn't in `roms`, the
+  menu says so and nothing changes.
 - **Alpha Lock (Caps Lock)**: the ALPHA LOCK key's state.
 - **Turbo (as fast as it goes)**: runs the Apple III as fast as the Pi
   can, for long jobs.

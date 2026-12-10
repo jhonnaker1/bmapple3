@@ -154,6 +154,9 @@ void bmapple3_serial_flush(void);
 
 /* The boot ROM's file name in the roms folder (rom=, apple3.rom). */
 const char *bmapple3_rom_name(void);
+/* Saves rom=NAME and switches the Apple III off and on with that ROM; -1
+   (and nothing changed) if roms/NAME isn't a 4K ROM. */
+int bmapple3_set_boot_rom(const char *name);
 /* Reads it. Returns 0, or -1 if it isn't there. */
 int bmapple3_load_rom(uint8_t rom[4096]);
 

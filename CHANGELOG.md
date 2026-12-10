@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- *Machine*, *Boot ROM* chooses the boot ROM: the Apple III's own or Rob
+  Justice's SOSHDBOOT, which starts SOS from a hard disk
+- An empty second drive on a hard disk card answers as MAME's does: the
+  CFFA firmware no longer waits out its 5 second time-out for it, which kept
+  the screen black for about 20 seconds before SOS started from the disk
+- SOSHDBOOT stops at a Titan /// Plus II card in a higher slot than the
+  hard disk card, as in MAME: the user guide says so
+- Tested: on a Pi 5 (SOSHDBOOT starts Rob Justice's `sos_selector_hd.po` to
+  Selector /// with the CFFA card in slot 4 and the Titan, Mockingboard and
+  SoftCard in slots 1 to 3) and in the PC simulator (Selector /// as in
+  MAME 0.281). The Boot ROM menu choice itself was tried in the simulator
+
 ## 0.1.0 – 2026-12-09
 
 The first BMApple3: an Apple III on the Pi, from BMTRS80 0.1.0. There is no

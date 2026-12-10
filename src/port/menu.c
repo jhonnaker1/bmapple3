@@ -232,7 +232,11 @@ static int disks_menu(void)
 /* Returns TRUE if the Apple III started again. */
 static int machine_menu(void)
 {
-	enum { M_RAM, M_TURBO, M_ALPHA, M_SERIAL, M_SLOT = 10 };
+	enum { M_RAM, M_TURBO, M_ALPHA, M_SERIAL, M_ROM, M_SLOT = 10 };
+	static const char *const rom_files[] = {"apple3.rom", "soshdboot.bin", NULL};
+	static const char *const rom_names[] = {
+		"Apple III (apple3.rom)", "SOSHDBOOT: hard disk (soshdboot.bin)", NULL
+	};
 	int sel = 0, restarted = FALSE;
 	for (;;) {
 		static const char *const rams[] = {"128K", "256K", "512K", NULL};
@@ -245,14 +249,15 @@ static int machine_menu(void)
 			{"Slot 3", bmapple3_card_title(bmapple3_slot_card(3)), OSD_ITEM_SUBMENU, M_SLOT + 3},
 			{"Slot 4", bmapple3_card_title(bmapple3_slot_card(4)), OSD_ITEM_SUBMENU, M_SLOT + 4},
 			{"Serial Port", serial_text, OSD_ITEM_SUBMENU, M_SERIAL},
-			{"Boot ROM", bmapple3_rom_name(), OSD_ITEM_LABEL, -1},
+			{"Boot ROM", bmapple3_rom_name(), OSD_ITEM_SUBMENU, M_ROM},
 			{"Alpha Lock (Caps Lock)", NULL, check(bmapple3_alpha_lock()), M_ALPHA},
 			{"Turbo (as fast as it goes)", NULL, check(bmapple3_turbo()), M_TURBO},
 			{"", NULL, OSD_ITEM_LABEL, -1},
 			{"A change of memory or card starts the", NULL, OSD_ITEM_LABEL, -1},
 			{"Apple III afresh. Cards' ROMs are in", NULL, OSD_ITEM_LABEL, -1},
 			{"the roms folder (see roms/README.txt).", NULL, OSD_ITEM_LABEL, -1},
-			{"The boot ROM is roms/apple3.rom.", NULL, OSD_ITEM_LABEL, -1},
+			{"SOSHDBOOT starts SOS from a hard disk", NULL, OSD_ITEM_LABEL, -1},
+			{"when Alpha Lock is off at power-on.", NULL, OSD_ITEM_LABEL, -1},
 		};
 		int chosen, i, current = 1;
 		const char *serial = bmapple3_serial_setting();
@@ -271,6 +276,21 @@ static int machine_menu(void)
 			if (i >= 0 && kbs[i] != bmapple3_ram()) {
 				bmapple3_set_ram(kbs[i]);
 				restarted = TRUE;
+			}
+			break;
+		case M_ROM:
+			current = strcmp(bmapple3_rom_name(), rom_files[1]) == 0;
+			i = osd_choose("Boot ROM", rom_names, current);
+			if (i >= 0 && strcmp(rom_files[i], bmapple3_rom_name()) != 0) {
+				if (bmapple3_set_boot_rom(rom_files[i]) != 0) {
+					char text[160];
+					snprintf(text, sizeof text,
+					         "roms/%s isn't on the card (it is in MAME's apple3.zip).",
+					         rom_files[i]);
+					osd_message(text, TRUE);
+				} else {
+					restarted = TRUE;
+				}
 			}
 			break;
 		case M_TURBO:
