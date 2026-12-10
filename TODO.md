@@ -58,3 +58,10 @@
 ## 6. Release (only when the user asks)
 - [ ] Delete the inherited tag v0.1.0
 - [ ] Commit, create jhonnaker1/bmapple3, CI green, release 0.1.0 with an honest Tested section
+
+## 7. Desktop app (macOS, Windows, Linux; src/desktop, SDL3)
+- [x] Step 1, macOS: host_sdl.c + CMake; Sandman boots at 100%, keyboard, F12 menu, window close shuts down cleanly (2026-12-09)
+- [ ] Step 1: hear the sound (not checked by ear yet); gamepad and mouse card untested
+- [ ] Step 2: Windows (MinGW or clang-cl: mkdir(), strcasecmp, unistd.h, fsync in src/port; reboot without execv) and Linux builds; CI matrix in GitHub Actions
+- [ ] Step 3: hide Pi-only menu items (Network/Wi-Fi, GPIO, display mode), read apple3.rom out of MAME's apple3.zip, first-run ROM prompt, open-file dialog, icon, .dmg/.zip/AppImage packaging
+- [ ] Step 4: test on real Windows and Linux machines; honest Tested section

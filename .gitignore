@@ -33,3 +33,4 @@ docs/a*/*.md
 .claude/launch.json
 .DS_Store
 tools/a3run/build/
+build-desktop/
