@@ -60,14 +60,13 @@
 - [ ] Commit, create jhonnaker1/bmapple3, CI green, release 0.1.0 with an honest Tested section
 
 ## 7. Desktop app (macOS, Windows, Linux; src/desktop, SDL3)
-- [x] Step 1, macOS: host_sdl.c + CMake; Sandman boots at 100%, keyboard, F12 menu, window close shuts down cleanly (2026-12-09)
-- [ ] Step 1: hear the sound (not checked by ear yet); gamepad and mouse card untested
-- [x] Step 2, Windows: MinGW-w64 (compat.h, UTF-8 manifest, static .exe needing only Windows' DLLs); runs Sandman at 100% under Wine 11, same frame buffer as the Mac build (2026-12-09)
-- [x] vsync on by default (vsync=0 to turn off): without it Wine's window tore into black stripes
-- [x] Step 2, CI: desktop.yml builds macOS (universal), Windows and Linux x64, all green on 7231113; macOS and Linux start to the No Boot ROM screen headless
-- [ ] Linux and the universal Mac build never run with a display yet
-- [ ] Windows: the file browser's ".." goes from C:/ to the current drive's /; other drives unreachable (step 3's open-file dialog)
-- [x] Step 3 (2026-12-09): desktop menu (no Network/Wi-Fi/GPIO/CRT/output; Quit), MAME zips in roms/ unpacked (miniz), first-run ROM prompt, Open dialog for disks (any drive), icon (tools/make_icon.py), .dmg / .zip / .tar.gz with README.txt; prompt, dialog and menus checked on the Mac, unpacking also under Wine
-- [ ] Windows Open dialog and ROM prompt not tried (Wine or Windows); Linux not run with a display
+- [x] Step 1, macOS: host_sdl.c + CMake; Sandman at 100%, keyboard, F12 menu, clean quit (0f6b3c3)
+- [x] Step 2: Windows via MinGW-w64 (static .exe, Windows' DLLs only; Sandman at 100% under Wine 11, same frame buffer as the Mac build); vsync on by default (Wine's window tore without it); CI builds macOS (universal), Windows and Linux x64 (7231113)
+- [x] Step 3: desktop menu, MAME zips unpacked (miniz), first-run ROM prompt, Open dialog for disks, icon, .dmg / .zip / .tar.gz with README.txt (1c89c91)
+- [x] Pre-release Desktop Preview 1 (tag desktop-preview-1 on 1c89c91, 2026-12-09); README.txt Gatekeeper wording fixed after it (5481f44)
+- [ ] Step 4, Windows: run on real Windows (Open dialog, ROM prompt, sound, speed, SmartScreen)
+- [ ] Step 4, Linux: run with a display (X11 and Wayland, sound)
+- [ ] Mac: sound by ear, gamepads, Mouse card, an Intel Mac
 - [ ] Linux AppImage (now a .tar.gz with a .desktop file)
-- [ ] Step 4: test on real Windows and Linux machines; honest Tested section
+- [ ] Optional: sign and notarize the Mac app (needs an Apple Developer ID)
+- [ ] A desktop release (not a pre-release) once Windows and Linux have been run, with an honest Tested section
