@@ -56,8 +56,8 @@
 - [x] CHANGELOG and VERSION for 0.1.0, Tested section (Pi 5)
 
 ## 6. Release (only when the user asks)
-- [ ] Delete the inherited tag v0.1.0
-- [ ] Commit, create jhonnaker1/bmapple3, CI green, release 0.1.0 with an honest Tested section
+- [x] Delete the inherited tag v0.1.0
+- [x] Commit, create jhonnaker1/bmapple3, CI green, release 0.1.0 with an honest Tested section (v0.1.0, 2026-12-09)
 
 ## 7. Desktop app (macOS, Windows, Linux; src/desktop, SDL3)
 - [x] Step 1, macOS: host_sdl.c + CMake; Sandman at 100%, keyboard, F12 menu, clean quit (0f6b3c3)
