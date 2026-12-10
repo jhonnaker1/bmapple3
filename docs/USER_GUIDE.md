@@ -404,8 +404,6 @@ their screens the same pixel for pixel. Where BMApple3 and MAME differ:
   screen is worked out differently.
 - The clock chip's time is the Pi's: setting it from the Apple III is
   ignored, and its interrupts come as the Pi's clock ticks over.
-- The Confidence program's check of the second 6522's shift register
-  fails here and passes on MAME.
 - The Confidence program's disk switch test passes here; MAME's drive
   never shows the disk going out, so MAME waits there.
 

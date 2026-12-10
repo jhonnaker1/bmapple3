@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The 6522's shift register can be clocked by CB1, as in MAME (on the
+  second 6522, by the vertical blank): the Confidence program's check of
+  its shift register now passes, and its Machine Configuration screen is
+  the same as MAME's pixel for pixel
+- Tested: in the PC simulator only (113 tests)
+
 ## 0.1.1 – 2026-12-10
 
 The repository now also holds a desktop version of BMApple3 for macOS,

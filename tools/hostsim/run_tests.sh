@@ -405,6 +405,7 @@ print(n)' "$@" 2>/dev/null || echo 0
     run confidence "disk1=./disks/Apple3Confidence.dsk" '2400 key 0x28 1\n2404 key 0x28 0\n3600 text\n3601 quit\n'
     check_text confidence "Memory Map good for: 256K" "Apple's Confidence program finds 256K"
     check_text confidence "D\.6522( +\[\*\]){6}" "the D 6522 passes all six checks"
+    check_text confidence "E\.6522( +\[\*\]){6}" "and the E 6522 too (its shift register clocked by CB1, the vertical blank, as on MAME)"
     check_text confidence "IRQ +\[\*\] +I/O NMI +\[\*\] +ACIA +\[\*\]" "and the IRQ, NMI and the 6551"
     # Its other tests, from the main menu (Escape, then down the list): the
     # memory test runs pass after pass...

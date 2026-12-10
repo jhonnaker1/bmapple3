@@ -67,6 +67,8 @@ private:
     void output_a();
     void output_b();
     int sr_mode() const { return (acr >> 2) & 7; }
+    /* off, or clocked by CB1 */
+    bool sr_external() const { int m = sr_mode(); return m == 0 || m == 3 || m == 7; }
     void sr_start();
     void sr_shift();
     uint32_t sr_period() const;

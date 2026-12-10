@@ -145,9 +145,12 @@ void Via6522::write(int reg, uint8_t data)
         sr_start();
         break;
     case 11:
+    {
+        bool was_external = sr_external();
         acr = data;
-        if (sr_mode() == 0) sr_bits = 0;
+        if (sr_external() != was_external) sr_bits = 0;
         output_b();
+    }
         break;
     case 12:
         pcr = data;
@@ -168,20 +171,27 @@ void Via6522::write(int reg, uint8_t data)
    shifts (endless in mode 4); after the eighth the SR flag is set. A bit
    takes two phi2 cycles, or two T2 periods (its low latch + 2). Shifting
    out rotates: bit 7 goes to CB2 and back in as bit 0. Shifting in takes
-   CB2's level (on the E VIA, the vertical blank). */
+   CB2's level (on the E VIA, the vertical blank).
+
+   Under CB1 (modes 3 and 7, and mode 0, which shifts in with no flag) it
+   is MAME's: sr_bits counts CB1's edges down from 15 (16 if CB1 is low
+   when the shifting starts); a bit goes in on an even count (CB1 rising)
+   and out on an odd one (falling), and the flag is set at the count of 0
+   going in, 1 going out. On the E VIA CB1 is the vertical blank, so eight
+   bits take eight frames (the Confidence program's shift register check). */
 uint32_t Via6522::sr_period() const
 {
     switch (sr_mode()) {
     case 2: case 6: return 2;
     case 1: case 4: case 5: return 2u * ((uint32_t)t2_latch_lo + 2u);
-    default: return 0;        /* CB1: no external clock here */
+    default: return 0;        /* CB1 clocks it: write_cb1 */
     }
 }
 
 void Via6522::sr_start()
 {
-    if (sr_mode() == 0) {
-        sr_bits = 0;
+    if (sr_external()) {
+        sr_bits = (sr_mode() != 0 && !cb1) ? 16 : 15;
         return;
     }
     sr_bits = 8;
@@ -287,6 +297,24 @@ void Via6522::write_cb1(bool state)
     cb1 = state;
     bool pos = pcr & 0x10;
     if (state == pos) set_ifr(IFR_CB1);
+    /* the shift register under CB1, whatever PCR says (MAME's shift_in and
+       shift_out) */
+    int mode = sr_mode();
+    if (mode == 7) {
+        if (sr_bits & 1) {
+            uint8_t out = sr >> 7;
+            sr = (uint8_t)((sr << 1) | out);
+            cb2 = out != 0;
+            if (sr_bits == 1) set_ifr(IFR_SR);
+        }
+        sr_bits = (sr_bits - 1) & 15;
+    } else if (mode == 3 || mode == 0) {
+        if (!(sr_bits & 1)) {
+            sr = (uint8_t)((sr << 1) | (cb2 ? 1 : 0));
+            if (sr_bits == 0 && mode == 3) set_ifr(IFR_SR);
+        }
+        sr_bits = (sr_bits - 1) & 15;
+    }
 }
 
 void Via6522::write_cb2(bool state)
