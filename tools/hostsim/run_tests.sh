@@ -701,6 +701,42 @@ else
     echo "(The SoftCard /// test needs MAME's softcard3.zip in BMAPPLE3_ROMS.)"
 fi
 
+# Rob Justice's SOSHDBOOT ROM (soshdboot.bin, in MAME's apple3.zip) and his
+# sos_selector_hd.po (github.com/robjustice/soshdboot, 16 MB): with ALPHA
+# LOCK up (Caps Lock, then a cold start) SOS starts from the CFFA card's
+# hard disk to the Selector /// menu, by frame 270 as on MAME; an empty
+# second drive mustn't hold it up. Then the same ROM chosen in the menu
+# (Machine, Boot ROM), which saves rom= and switches the Apple III off and
+# on with it.
+SOSHD_ROM=$CACHE/soshdboot.bin
+[ -s "$SOSHD_ROM" ] || unzip -p "$ROMS/apple3.zip" soshdboot.bin > "$SOSHD_ROM" 2>/dev/null
+if [ -s "$SOSHD_ROM" ] && [ -s "$CFFA_ROM" ] \
+   && fetch sos_selector_hd.po "https://raw.githubusercontent.com/robjustice/soshdboot/154107c3dcf2e2084a60a1de1ade033d00fffb51/disks/sos_selector_hd.po" \
+    42d664ca5813b49552daa465ede3ea05f8da390b374f3a6f152022995633ca9c; then
+    for t in soshd soshdmenu; do
+        card $t
+        cp "$SOSHD_ROM" "$CFFA_ROM" "$OUT/$t/roms/"
+        mkdir -p "$OUT/$t/harddisks"
+        cp "$CACHE/sos_selector_hd.po" "$OUT/$t/harddisks/"
+    done
+    run soshd "rom=soshdboot.bin slot4=cffa2 hd1=./harddisks/sos_selector_hd.po" \
+        '2 key 0x39 1\n4 key 0x39 0\n10 webui coldstart\n400 text\n401 quit\n'
+    check_log soshd "boot ROM \./roms/soshdboot.bin" "rom=soshdboot.bin loads SOSHDBOOT"
+    check_text soshd "^Selector " "SOS starts from the hard disk to Selector /// in 6 seconds"
+    # F12, down 5 to Machine, Return, down 6 to Boot ROM, Return, down to
+    # SOSHDBOOT, Return, F12
+    K() { printf '%d key %s 1\\n%d key %s 0\\n' "$1" "$2" $(($1 + 2)) "$2"; }
+    MENU=$(K 2 0x39; K 30 0x45; f=40; for i in 1 2 3 4 5; do K $f 0x51; f=$((f + 6)); done
+           K 70 0x28; f=80; for i in 1 2 3 4 5 6; do K $f 0x51; f=$((f + 6)); done
+           K 118 0x28; K 128 0x51; K 136 0x28; K 150 0x45)
+    run soshdmenu "slot4=cffa2 hd1=./harddisks/sos_selector_hd.po" "${MENU}550 text\n551 quit\n"
+    check_cfg soshdmenu bmapple3.cfg "^rom=soshdboot.bin" "the menu's Boot ROM choice is saved"
+    check_text soshdmenu "^Selector " "and the Apple III starts again with it, from the hard disk"
+    rm -f "$OUT"/soshd*/harddisks/*   # 16 MB each
+else
+    echo "(The SOSHDBOOT test needs MAME's apple3.zip and a2cffa02.zip, and Rob Justice's disk from GitHub.)"
+fi
+
 [ -z "$IMAGES" ] && echo "(Set BMAPPLE3_IMAGES to a folder with bosboot.dsk and demodisk.dsk to try them too.)"
 
 echo

@@ -87,6 +87,7 @@ More tests run when their files are there:
 | Variable              | Has                                               | Tests |
 |-----------------------|---------------------------------------------------|-------|
 | `BMAPPLE3_IMAGES`     | `bosboot.dsk`, `demodisk.dsk`, `apple3.hd`, `cpmboot.po` (and MAME's `a2cffa02.zip`, `a2aplcrd.zip` in `BMAPPLE3_ROMS`, and `chdman`) | BOS, the Apple /// Plus demonstrations, the CFFA card's hard disks (raw and MAME's CHD), CP/M on the Applicard and a state of it |
+| (MAME's `a2cffa02.zip` in `BMAPPLE3_ROMS`) | Rob Justice's `sos_selector_hd.po` (16 MB) is fetched from GitHub | SOSHDBOOT starts SOS from the CFFA card's hard disk to Selector ///, set by `rom=` and chosen in the menu |
 | `BMAPPLE3_ADTPRO=1`   | Java; ADTPro 2.1.0 is fetched                     | ADTPro's Apple III client lists the server's folder over the serial port, and receives a whole disk (its server opens a window) |
 
 Each test runs in its own folder under `tools/hostsim/out/`, which stands

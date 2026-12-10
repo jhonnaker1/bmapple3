@@ -55,7 +55,7 @@
 - [x] Web UI theme for the Apple III (Apple rainbow colour bar)
 - [x] CHANGELOG and VERSION for 0.1.0, Tested section (Pi 5)
 - [x] Machine > Boot ROM: apple3.rom or soshdboot.bin, saved as rom= (49a3092; Pi 5 tested with SOSHDBOOT)
-- [ ] A simulator test that boots Rob Justice's sos_selector_hd.po with SOSHDBOOT (fetched from github.com/robjustice/soshdboot with its SHA-256, as the Titan test fetches its disk; needs MAME's apple3.zip and a2cffa02.zip)
+- [x] Simulator tests soshd and soshdmenu: SOSHDBOOT boots Rob Justice's sos_selector_hd.po (fetched at a fixed commit, SHA-256 checked) to Selector /// by frame 400, from rom= and from the menu's Boot ROM choice (112 tests)
 - [ ] The changes since 0.1.0 (Boot ROM menu, empty hard disk drive) are under "Unreleased" in the CHANGELOG: a 0.1.1 when the user asks
 
 ## 6. Release (only when the user asks)
