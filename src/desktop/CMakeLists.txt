@@ -27,6 +27,7 @@ if(BMAPPLE3_VENDORED_SDL)
 	set(SDL_STATIC ON CACHE BOOL "" FORCE)
 	set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 	set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+	set(SDL_HIDAPI_LIBUSB OFF CACHE BOOL "" FORCE)
 	FetchContent_Declare(SDL3
 		URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
 		DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
@@ -34,6 +35,17 @@ if(BMAPPLE3_VENDORED_SDL)
 else()
 	find_package(SDL3 REQUIRED CONFIG)
 endif()
+
+# miniz (MIT): MAME's ROM zips
+include(FetchContent)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(BUILD_FUZZERS OFF CACHE BOOL "" FORCE)
+set(BUILD_NO_STDIO OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(miniz
+	URL https://github.com/richgel999/miniz/archive/refs/tags/3.1.2.tar.gz
+	DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(miniz)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
@@ -67,6 +79,11 @@ set(PORT_SOURCES
 	${ROOT}/src/port/screen.c)
 
 set(APP_SOURCES host_sdl.c)
+if(APPLE)
+	set(MAC_ICON ${CMAKE_CURRENT_SOURCE_DIR}/icon/bmapple3.icns)
+	set_source_files_properties(${MAC_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+	list(APPEND APP_SOURCES ${MAC_ICON})
+endif()
 if(WIN32)
 	enable_language(RC)
 	list(APPEND APP_SOURCES bmapple3.rc)
@@ -80,7 +97,7 @@ target_compile_definitions(bmapple3 PRIVATE BMAPPLE3_HOST_LIBC BMAPPLE3_DESKTOP
 target_include_directories(bmapple3 PRIVATE
 	${ROOT}/src/port ${ROOT}/src/apple3 ${ROOT}/src/apple3/shim
 	${ROOT}/third_party/gssquared/src ${ROOT}/third_party/z80)
-target_link_libraries(bmapple3 PRIVATE SDL3::SDL3)
+target_link_libraries(bmapple3 PRIVATE SDL3::SDL3 miniz)
 if(WIN32)
 	target_link_libraries(bmapple3 PRIVATE ws2_32)
 	# POSIX bits the port uses that MinGW lacks (mkdir's mode, fsync)
@@ -97,5 +114,6 @@ set_target_properties(bmapple3 PROPERTIES
 	OUTPUT_NAME BMApple3
 	MACOSX_BUNDLE_BUNDLE_NAME BMApple3
 	MACOSX_BUNDLE_GUI_IDENTIFIER com.github.jhonnaker1.bmapple3
+	MACOSX_BUNDLE_ICON_FILE bmapple3.icns
 	MACOSX_BUNDLE_BUNDLE_VERSION ${BMAPPLE3_VERSION}
 	MACOSX_BUNDLE_SHORT_VERSION_STRING ${BMAPPLE3_VERSION})

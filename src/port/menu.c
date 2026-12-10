@@ -80,7 +80,12 @@ static int browse(const char *title, char *dir_state, size_t dir_size, const cha
 {
 	if (dir_state[0] == '\0')
 		bmapple3_card_path(dir_state, dir_size, dir, "");
+#ifdef BMAPPLE3_DESKTOP
+	/* the computer's own file dialog: any folder, any drive */
+	return host_choose_file(title, dir_state, dir_size, exts, path, size);
+#else
 	return osd_browse(title, dir_state, dir_size, exts, path, size);
+#endif
 }
 
 /* ---- Disks ----------------------------------------------------------------- */
@@ -351,6 +356,9 @@ static void joystick_menu(void)
 		for (i = 0; i < JOY_SOURCES; i++)
 			names[i] = bmapple3_joystick_source_name(i);
 		names[JOY_SOURCES] = NULL;
+#ifdef BMAPPLE3_DESKTOP
+		names[3] = NULL;   /* no GPIO joysticks on a computer */
+#endif
 		i = osd_choose("Joystick", names, bmapple3_joystick_source());
 		if (i >= 0)
 			bmapple3_set_joystick_source(i);
@@ -421,7 +429,15 @@ static void video_menu(void)
 		};
 		int chosen, i;
 		n_items = sizeof(items) / sizeof(items[0]);
-		if (!host_display_resolution_choice()) {
+#ifdef BMAPPLE3_DESKTOP
+		/* the window: no TV to fit, no Pi shader; F11 for full screen */
+		items[0] = items[5];
+		items[1] = items[6];
+		items[2] = (struct osd_item){"", NULL, OSD_ITEM_LABEL, -1};
+		items[3] = (struct osd_item){"F11 or Alt+Enter: full screen.", NULL, OSD_ITEM_LABEL, -1};
+		n_items = 4;
+#endif
+		if (!host_display_resolution_choice() && n_items > 4) {
 			/* Resolution is only for the Pi 5 (with video_driver=kms). */
 			for (k = 1; k < n_items - 1; k++)
 				items[k] = items[k + 1];
@@ -496,7 +512,11 @@ static void sound_menu(void)
 			snprintf(volume, sizeof volume, "Off");
 		else
 			snprintf(volume, sizeof volume, "%d%%", bmapple3_volume());
+#ifdef BMAPPLE3_DESKTOP
+		chosen = osd_menu("Sound", items, 1, &sel);
+#else
 		chosen = osd_menu("Sound", items, sizeof(items) / sizeof(items[0]), &sel);
+#endif
 		if (chosen == S_VOLUME) {
 			i = osd_choose("Volume", volumes, (100 - bmapple3_volume() + 5) / 10);
 			if (i >= 0)
@@ -813,7 +833,11 @@ static void about(void)
 	host_network_status(status, sizeof(status));
 	snprintf(text, sizeof(text),
 	         "BMApple3 " BMAPPLE3_VERSION "\n"
+#ifdef BMAPPLE3_DESKTOP
+	         "Apple III emulator for macOS, Windows and Linux.\n\n"
+#else
 	         "Bare metal Apple III emulator for the Raspberry Pi.\n\n"
+#endif
 	         "Emulation: MAME's Apple /// driver (BSD), by Nathan\n"
 	         "Woods and R. Belmont; GSSquared's 6502 and disk code\n"
 	         "(GPL), by Jawaid Bazyar.\n"
@@ -866,10 +890,24 @@ void bmapple3_menu(void)
 			{"", NULL, OSD_ITEM_LABEL, -1},
 			{speed, NULL, OSD_ITEM_LABEL, -1},
 		};
+		int n_items = sizeof(items) / sizeof(items[0]);
 		int chosen, leave = FALSE;
+#ifdef BMAPPLE3_DESKTOP
+		/* no Network (the computer's own), and Quit for Reboot and Shut Down */
+		{
+			int k;
+			for (k = 10; k < n_items - 1; k++)
+				items[k] = items[k + 1];
+			n_items--;
+			items[12] = (struct osd_item){"Quit", NULL, 0, M_OFF};
+			for (k = 13; k < n_items - 1; k++)
+				items[k] = items[k + 1];
+			n_items--;
+		}
+#endif
 		snprintf(speed, sizeof speed, "Running at %d%% of full speed.",
 		         bmapple3_speed_percent());
-		chosen = osd_menu(title, items, sizeof(items) / sizeof(items[0]), &sel);
+		chosen = osd_menu(title, items, n_items, &sel);
 		switch (chosen) {
 		case M_DISKS: leave = disks_menu(); break;
 		case M_RESET: bmapple3_reset(FALSE); leave = TRUE; break;
@@ -887,7 +925,11 @@ void bmapple3_menu(void)
 				power(0);
 			break;
 		case M_OFF:
+#ifdef BMAPPLE3_DESKTOP
+			if (osd_confirm("Quit", "Quit BMApple3?"))
+#else
 			if (osd_confirm("Shut Down", "Shut down? It's then safe to switch off."))
+#endif
 				power(1);
 			break;
 		default:

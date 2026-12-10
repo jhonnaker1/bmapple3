@@ -29,6 +29,7 @@
 #ifndef BMAPPLE3_HOST_H_
 #define BMAPPLE3_HOST_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -198,6 +199,15 @@ int host_display_match_rate(double fps);
 /* TRUE if the "resolution" setting applies (the Pi 5 with
    video_driver=kms). */
 int host_display_resolution_choice(void);
+#ifdef BMAPPLE3_DESKTOP
+/* The desktop app only: the computer's own Open dialog, starting in DIR
+   (updated to the chosen file's folder), showing files with one of EXTS
+   (NULL-terminated, lower case, no dot; NULL for all). Returns 1 with the
+   file in PATH, 0 if none was chosen. */
+int host_choose_file(const char *title, char *dir, size_t dir_size,
+                     const char *const exts[], char *path, size_t path_size);
+#endif
+
 /* Writes a line of text to the log. */
 void host_log(const char *message);
 

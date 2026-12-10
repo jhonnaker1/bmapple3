@@ -27,10 +27,15 @@ jobs:
       - name: Starts (no ROM, no display)
         run: tools/desktop_smoke.sh build-desktop/BMApple3.app/Contents/MacOS/BMApple3
 
-      - name: Package
+      - name: Package (.dmg)
         run: |
-          mkdir -p dist
-          ditto -c -k --keepParent build-desktop/BMApple3.app dist/BMApple3-macos.zip
+          mkdir -p dist/dmg
+          cp -R build-desktop/BMApple3.app dist/dmg/
+          cp src/desktop/README.txt LICENSE dist/dmg/
+          ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname BMApple3 -srcfolder dist/dmg -format UDZO \
+                  dist/BMApple3-$(cat VERSION)-macos.dmg
+          rm -rf dist/dmg
 
       - uses: actions/upload-artifact@v7
         with:
@@ -53,6 +58,7 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
+            zip
 
       - name: Build
         run: |
@@ -69,8 +75,10 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist/BMApple3
-          cp build-desktop/BMApple3.exe dist/BMApple3/
-          cp LICENSE dist/BMApple3/
+          cp build-desktop/BMApple3.exe LICENSE dist/BMApple3/
+          cp src/desktop/README.txt dist/BMApple3/README.txt
+          (cd dist && zip -r BMApple3-$(cat ../VERSION)-windows-x64.zip BMApple3)
+          rm -rf dist/BMApple3
 
       - uses: actions/upload-artifact@v7
         with:
@@ -108,11 +116,13 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist/BMApple3
-          cp build-desktop/BMApple3 LICENSE dist/BMApple3/
-          tar -C dist -czf dist/BMApple3-linux-x64.tar.gz BMApple3
+          cp build-desktop/BMApple3 LICENSE src/desktop/README.txt src/desktop/bmapple3.desktop dist/BMApple3/
+          cp src/desktop/icon/bmapple3.png dist/BMApple3/
+          tar -C dist -czf dist/BMApple3-$(cat VERSION)-linux-x64.tar.gz BMApple3
+          rm -rf dist/BMApple3
 
       - uses: actions/upload-artifact@v7
         with:
           name: BMApple3-linux-x64
-          path: dist/BMApple3-linux-x64.tar.gz
+          path: dist/
           if-no-files-found: error

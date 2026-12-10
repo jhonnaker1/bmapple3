@@ -10,7 +10,7 @@ set -u
 APP=$1
 CARD=$(mktemp -d)
 LOG=$CARD/log.txt
-SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy "$APP" root="$CARD" > "$LOG" 2>&1 &
+BMAPPLE3_NO_ASK=1 SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy "$APP" root="$CARD" > "$LOG" 2>&1 &
 PID=$!
 sleep 8
 if ! kill -0 $PID 2>/dev/null; then

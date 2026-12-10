@@ -45,8 +45,10 @@ typedef int sock_t;
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <miniz.h>
 
 #include "../host.h"
+#include "icon/icon64.h"
 
 /* From src/port/platform.c */
 extern void bmapple3_main(void);
@@ -204,6 +206,17 @@ int host_video_init(int width, int height, uint16_t **pixels, int *pitch)
 		return -1;
 	}
 	SDL_SetWindowMinimumSize(window, 320, 240);
+#ifndef __APPLE__
+	/* the Mac's comes from the app bundle */
+	{
+		SDL_Surface *icon = SDL_CreateSurfaceFrom(64, 64, SDL_PIXELFORMAT_ABGR8888,
+		                                          (void *) icon64, 64 * 4);
+		if (icon != NULL) {
+			SDL_SetWindowIcon(window, icon);
+			SDL_DestroySurface(icon);
+		}
+	}
+#endif
 	renderer = SDL_CreateRenderer(window, NULL);
 	if (renderer == NULL) {
 		fprintf(stderr, "%s: no renderer: %s\n", APP_NAME, SDL_GetError());
@@ -542,6 +555,182 @@ static void pump(void)
 	}
 }
 
+/* ---- Files ------------------------------------------------------------------ */
+
+struct dialog {
+	volatile int done;
+	char path[1024];
+};
+
+static void SDLCALL dialog_done(void *userdata, const char *const *files, int filter)
+{
+	struct dialog *d = userdata;
+	(void) filter;
+	d->path[0] = '\0';
+	if (files != NULL && files[0] != NULL)
+		SDL_strlcpy(d->path, files[0], sizeof d->path);
+	d->done = 1;
+}
+
+int host_choose_file(const char *title, char *dir, size_t dir_size,
+                     const char *const exts[], char *path, size_t path_size)
+{
+	static char pattern[256];
+	SDL_DialogFileFilter filter[2];
+	SDL_PropertiesID props = SDL_CreateProperties();
+	struct dialog d;
+	char start[1024];
+	int i;
+	pattern[0] = '\0';
+	for (i = 0; exts != NULL && exts[i] != NULL; i++) {
+		if (i)
+			SDL_strlcat(pattern, ";", sizeof pattern);
+		SDL_strlcat(pattern, exts[i], sizeof pattern);
+	}
+	filter[0].name = title;
+	filter[0].pattern = pattern[0] ? pattern : "*";
+	filter[1].name = "All files";
+	filter[1].pattern = "*";
+	SDL_strlcpy(start, dir, sizeof start);
+#ifdef _WIN32
+	for (i = 0; start[i]; i++)
+		if (start[i] == '/')
+			start[i] = '\\';
+#endif
+	SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, filter);
+	/* "All files" only where filters are a choice (macOS shows the
+	   files of all of them at once) */
+#ifdef __APPLE__
+	SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 1);
+#else
+	SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 2);
+#endif
+	SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window);
+	SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_LOCATION_STRING, start);
+	SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, title);
+	d.done = 0;
+	d.path[0] = '\0';
+	release_all_keys();
+	SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, dialog_done, &d, props);
+	/* the dialog's answer comes with the events (or from another thread) */
+	while (!d.done) {
+		SDL_PumpEvents();
+		SDL_Delay(10);
+	}
+	SDL_DestroyProperties(props);
+	if (d.path[0] == '\0')
+		return 0;
+	forward_slashes(d.path);
+	SDL_strlcpy(path, d.path, path_size);
+	SDL_strlcpy(dir, d.path, dir_size);
+	{
+		char *slash = strrchr(dir, '/');
+		if (slash != NULL)
+			slash[1] = '\0';
+	}
+	return 1;
+}
+
+/* MAME's zips in the card's roms folder (apple3.zip, a2cffa02.zip...):
+   the files in them that aren't there yet are taken out, under their own
+   names, as the Pi wants them. */
+static void unpack_zip(const char *zip_path, const char *roms)
+{
+	mz_zip_archive zip;
+	mz_uint i;
+	memset(&zip, 0, sizeof zip);
+	if (!mz_zip_reader_init_file(&zip, zip_path, 0))
+		return;
+	for (i = 0; i < mz_zip_reader_get_num_files(&zip); i++) {
+		mz_zip_archive_file_stat st;
+		const char *name;
+		char out[1200];
+		if (!mz_zip_reader_file_stat(&zip, i, &st) || st.m_is_directory)
+			continue;
+		name = strrchr(st.m_filename, '/');
+		name = name ? name + 1 : st.m_filename;
+		if (name[0] == '\0' || name[0] == '.')
+			continue;
+		snprintf(out, sizeof out, "%s/%s", roms, name);
+		if (SDL_GetPathInfo(out, NULL))
+			continue;
+		if (mz_zip_reader_extract_to_file(&zip, i, out, 0))
+			fprintf(stderr, "%s: %s from %s\n", APP_NAME, name, zip_path);
+	}
+	mz_zip_reader_end(&zip);
+}
+
+static SDL_EnumerationResult SDLCALL found_zip(void *roms, const char *dir, const char *name)
+{
+	size_t n = strlen(name);
+	if (n > 4 && SDL_strcasecmp(name + n - 4, ".zip") == 0) {
+		char path[1200];
+		snprintf(path, sizeof path, "%s%s", dir, name);
+		unpack_zip(path, roms);
+	}
+	return SDL_ENUM_CONTINUE;
+}
+
+static void unpack_rom_zips(void)
+{
+	char roms[1100];
+	snprintf(roms, sizeof roms, "%s/roms", root_dir);
+	SDL_EnumerateDirectory(roms, found_zip, roms);
+}
+
+static const char *rom_name(void)
+{
+	const char *name = host_option("rom", "apple3.rom");
+	return name[0] ? name : "apple3.rom";
+}
+
+static int have_rom(void)
+{
+	char path[1200];
+	snprintf(path, sizeof path, "%s/roms/%s", root_dir, rom_name());
+	return SDL_GetPathInfo(path, NULL);
+}
+
+/* No boot ROM: the user is asked for it (MAME's apple3.zip, or the ROM),
+   which is copied into the card's roms folder. */
+static void ask_for_rom(void)
+{
+	static const char *const exts[] = {"zip", "rom", "bin", NULL};
+	static const SDL_MessageBoxButtonData buttons[] = {
+		{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Choose File..."},
+		{SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Later"},
+	};
+	SDL_MessageBoxData box;
+	char text[1400], dir[1024], path[1024], dest[1200];
+	const char *name;
+	int button = 0;
+	snprintf(text, sizeof text,
+	         "BMApple3 needs the Apple III's boot ROM, which can't come with it.\n\n"
+	         "Choose MAME's apple3.zip (or apple3.rom, 4096 bytes): it is copied to\n%s/roms",
+	         root_dir);
+	memset(&box, 0, sizeof box);
+	box.flags = SDL_MESSAGEBOX_INFORMATION;
+	box.title = "No Boot ROM";
+	box.message = text;
+	box.numbuttons = 2;
+	box.buttons = buttons;
+	if (!SDL_ShowMessageBox(&box, &button) || button != 1)
+		return;
+	SDL_strlcpy(dir, SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS) ? SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS)
+	            : root_dir, sizeof dir);
+	if (!host_choose_file("Apple III boot ROM", dir, sizeof dir, exts, path, sizeof path))
+		return;
+	name = strrchr(path, '/');
+	name = name ? name + 1 : path;
+	/* a ROM under another name is the boot ROM */
+	if (SDL_strcasecmp(name + strlen(name) - 4, ".zip") != 0)
+		name = rom_name();
+	snprintf(dest, sizeof dest, "%s/roms/%s", root_dir, name);
+	if (!SDL_CopyFile(path, dest))
+		fprintf(stderr, "%s: cannot copy %s: %s\n", APP_NAME, path, SDL_GetError());
+	unpack_rom_zips();
+}
+
 /* ---- System ----------------------------------------------------------------- */
 
 static void shut_down(void)
@@ -847,6 +1036,14 @@ int main(int argc, char **argv)
 	}
 	choose_root();
 	load_settings();
+	{
+		char roms[1100];
+		snprintf(roms, sizeof roms, "%s/roms", root_dir);
+		make_dir(roms);
+	}
+	unpack_rom_zips();
+	if (!have_rom() && getenv("BMAPPLE3_NO_ASK") == NULL)
+		ask_for_rom();
 	fprintf(stderr, "%s: the card is %s\n", APP_NAME, root_dir);
 	bmapple3_main();
 	shut_down();

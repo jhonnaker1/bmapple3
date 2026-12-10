@@ -64,7 +64,10 @@
 - [ ] Step 1: hear the sound (not checked by ear yet); gamepad and mouse card untested
 - [x] Step 2, Windows: MinGW-w64 (compat.h, UTF-8 manifest, static .exe needing only Windows' DLLs); runs Sandman at 100% under Wine 11, same frame buffer as the Mac build (2026-12-09)
 - [x] vsync on by default (vsync=0 to turn off): without it Wine's window tore into black stripes
-- [ ] Step 2, Linux: builds only in CI so far (.github/workflows/desktop.yml, not yet run); macOS universal build also only in CI
+- [x] Step 2, CI: desktop.yml builds macOS (universal), Windows and Linux x64, all green on 7231113; macOS and Linux start to the No Boot ROM screen headless
+- [ ] Linux and the universal Mac build never run with a display yet
 - [ ] Windows: the file browser's ".." goes from C:/ to the current drive's /; other drives unreachable (step 3's open-file dialog)
-- [ ] Step 3: hide Pi-only menu items (Network/Wi-Fi, GPIO, display mode), read apple3.rom out of MAME's apple3.zip, first-run ROM prompt, open-file dialog, icon, .dmg/.zip/AppImage packaging
+- [x] Step 3 (2026-12-09): desktop menu (no Network/Wi-Fi/GPIO/CRT/output; Quit), MAME zips in roms/ unpacked (miniz), first-run ROM prompt, Open dialog for disks (any drive), icon (tools/make_icon.py), .dmg / .zip / .tar.gz with README.txt; prompt, dialog and menus checked on the Mac, unpacking also under Wine
+- [ ] Windows Open dialog and ROM prompt not tried (Wine or Windows); Linux not run with a display
+- [ ] Linux AppImage (now a .tar.gz with a .desktop file)
 - [ ] Step 4: test on real Windows and Linux machines; honest Tested section

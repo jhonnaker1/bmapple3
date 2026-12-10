@@ -124,6 +124,23 @@ BMApple3 can also run on a PC, in a simulator, for testing and debugging
 (with gdb, lldb or strace), and live in a web page: see
 [docs/SIMULATOR.md](docs/SIMULATOR.md).
 
+## On macOS, Windows and Linux
+
+The same emulator also runs as a desktop app, on [SDL 3](https://libsdl.org/)
+(`src/desktop`). It is a work in progress: it is built by CI for macOS
+(Apple silicon and Intel), Windows x64 and Linux x64, but so far has only
+been used on a Mac (and the Windows build under Wine). The first time it
+starts it asks for MAME's `apple3.zip`; its "SD card" is the `BMApple3`
+folder in Documents. See [src/desktop/README.txt](src/desktop/README.txt).
+
+```
+cmake -S src/desktop -B build-desktop -DCMAKE_BUILD_TYPE=Release
+cmake --build build-desktop
+```
+
+needs SDL 3 installed (`brew install sdl3`), or add
+`-DBMAPPLE3_VENDORED_SDL=ON` to build it in.
+
 ## How it fits together
 
 ```

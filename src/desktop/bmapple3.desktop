@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=BMApple3
+Comment=Apple III emulator
+Exec=BMApple3
+Icon=bmapple3
+Categories=Game;Emulator;
