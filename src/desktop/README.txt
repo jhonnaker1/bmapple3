@@ -22,8 +22,8 @@ F11 (or Alt+Enter, Cmd+Enter on a Mac) switches to full screen.
 Settings can also be given when starting it, as name=value, for example
 root=FOLDER to use another folder as the card.
 
-macOS: the app isn't signed by Apple. The first time, right-click it and
-choose Open (or allow it in System Settings, Privacy & Security).
+macOS: the app isn't signed by Apple. The first time, open it, then
+allow it in System Settings, Privacy & Security ("Open Anyway").
 Windows: SmartScreen may warn about an unknown app; choose More info,
 Run anyway.
 
