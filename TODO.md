@@ -8,7 +8,7 @@
 - [x] Serial: receive a whole disk with ADTPro's Apple III client (test adtrecv: Business BASIC's disk into a blank .po in .D2, identical byte for byte; BMAPPLE3_ADTPRO=1)
 - [ ] Pi: host_tcp_accept() in src/network.cpp is untested on the Pi
 - [x] PCPI Applicard (any slot; Z80 = superzazu/z80, MIT, vendored in third_party/z80): `cpmboot.po` starts CP/M 2.2, DIR as on MAME (Z80 IRQ via CTC not emulated, as MAME)
-- [x] SOSHDBOOT ROM (`rom=soshdboot.bin`) with the CFFA2: with ALPHA LOCK up at power-on it boots SOS from the hard disk. Rob Justice's `sos_selector_hd.po` (github.com/robjustice/soshdboot, `slot4=cffa2 hd1=...`) reaches the Selector /// menu by frame 270, as in MAME 0.281 (the same picture but the clock's seconds). Needed an empty ATA slave to answer ready, as MAME's does (it timed out 5 s per check before). Not tried on a Pi
+- [x] SOSHDBOOT ROM (`rom=soshdboot.bin`) with the CFFA2: with ALPHA LOCK up at power-on it boots SOS from the hard disk. Rob Justice's `sos_selector_hd.po` (github.com/robjustice/soshdboot, `slot4=cffa2 hd1=...`) reaches the Selector /// menu by frame 270, as in MAME 0.281 (the same picture but the clock's seconds). Needed an empty ATA slave to answer ready, as MAME's does (it timed out 5 s per check before). Pi 5 tested 2026-12-10 with the CFFA in slot 4 (the ROM stops at a Titan in a higher slot, as MAME's does)
 - [x] Menu: choose a card for each slot (slots 1-4), saved in bmapple3.cfg (only the CFFA so far)
 - [x] Read MAME CHD hard disks directly: version 5 uncompressed (map, GDDD geometry), hunks added at the end on writes as MAME does; compressed / parent CHDs refused with the chdman command (tests hdchd, hdchd2, hdpacked; chdman reads back what was written)
 
