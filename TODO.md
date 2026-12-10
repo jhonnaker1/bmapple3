@@ -56,11 +56,13 @@
 - [x] CHANGELOG and VERSION for 0.1.0, Tested section (Pi 5)
 - [x] Machine > Boot ROM: apple3.rom or soshdboot.bin, saved as rom= (49a3092; Pi 5 tested with SOSHDBOOT)
 - [x] Simulator tests soshd and soshdmenu: SOSHDBOOT boots Rob Justice's sos_selector_hd.po (fetched at a fixed commit, SHA-256 checked) to Selector /// by frame 400, from rom= and from the menu's Boot ROM choice (112 tests)
-- [x] 0.1.1 (Boot ROM menu, empty hard disk drive), released 2026-12-10
+- [x] 0.1.1 (Boot ROM menu, empty hard disk drive): see section 6
 
 ## 6. Release (only when the user asks)
 - [x] Delete the inherited tag v0.1.0
 - [x] Commit, create jhonnaker1/bmapple3, CI green, release 0.1.0 with an honest Tested section (v0.1.0, 2026-12-09)
+- [x] Release 0.1.1 (b5036f8, 2026-12-10): Boot ROM menu, SOSHDBOOT hard-disk boot, empty hard disk drive fix; zip checked (0.1.1 kernels, no ROMs or disks); Tested: Pi 5 (SOSHDBOOT by rom=) and the simulator (the menu choice)
+- [ ] After a Pi 4 test (or the Boot ROM menu choice tried on a Pi), update the 0.1.1 notes' Tested section in the user's words
 
 ## 7. Desktop app (macOS, Windows, Linux; src/desktop, SDL3)
 - [x] Step 1, macOS: host_sdl.c + CMake; Sandman at 100%, keyboard, F12 menu, clean quit (0f6b3c3)
