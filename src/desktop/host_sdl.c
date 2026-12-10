@@ -57,6 +57,19 @@ void emu_autostart_interrupt(const char *path);
 
 static char **saved_argv;
 
+/* Windows' paths with / (the port's file browser and card paths use it;
+   Windows takes either) */
+static void forward_slashes(char *path)
+{
+#ifdef _WIN32
+	for (; *path; path++)
+		if (*path == '\\')
+			*path = '/';
+#else
+	(void) path;
+#endif
+}
+
 static void pump(void);
 
 /* ---- Options ---------------------------------------------------------------- */
@@ -179,6 +192,7 @@ static int fb_w, fb_h;
 static SDL_FRect view = {0, 0, 640, 460};
 static double view_aspect = 4.0 / 3.0;
 static int fullscreen;
+static int vsync;
 
 int host_video_init(int width, int height, uint16_t **pixels, int *pitch)
 {
@@ -195,8 +209,11 @@ int host_video_init(int width, int height, uint16_t **pixels, int *pitch)
 		fprintf(stderr, "%s: no renderer: %s\n", APP_NAME, SDL_GetError());
 		return -1;
 	}
-	/* The emulator keeps to its own clock (59.94 Hz): not to the display's */
-	SDL_SetRenderVSync(renderer, 0);
+	/* Each picture shown at the display's refresh: without it a window
+	   can tear (Wine shows it; full screen would). The emulator still keeps
+	   to its own clock (59.94 Hz); vsync=0 turns it off. */
+	vsync = host_option_int("vsync", 1) != 0;
+	SDL_SetRenderVSync(renderer, vsync ? 1 : 0);
 	texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING,
 	                            width, height);
 	if (texture == NULL) {
@@ -249,7 +266,7 @@ void host_video_present(int wait_vsync)
 {
 	pump();
 	draw();
-	if (wait_vsync) {
+	if (wait_vsync && !vsync) {
 		/* a 60 Hz display's next refresh (only used to measure it) */
 		double period = 1.0 / 60.0, t = host_time();
 		double next = ((long) (t / period) + 1) * period;
@@ -512,8 +529,12 @@ static void pump(void)
 			pad_removed(e.gdevice.which);
 			break;
 		case SDL_EVENT_DROP_FILE:
-			if (e.drop.data != NULL)
-				emu_autostart_interrupt(e.drop.data);
+			if (e.drop.data != NULL) {
+				char path[1024];
+				SDL_strlcpy(path, e.drop.data, sizeof path);
+				forward_slashes(path);
+				emu_autostart_interrupt(path);
+			}
 			break;
 		default:
 			break;
@@ -539,7 +560,13 @@ void host_power_off(void)
 void host_reboot(void)
 {
 	shut_down();
-#ifndef _WIN32
+#ifdef _WIN32
+	{
+		SDL_Process *p = SDL_CreateProcess((const char *const *) saved_argv, false);
+		if (p != NULL)
+			SDL_DestroyProcess(p);
+	}
+#else
 	execv(saved_argv[0], saved_argv);
 #endif
 	exit(0);
@@ -784,6 +811,7 @@ static void choose_root(void)
 			docs = SDL_GetUserFolder(SDL_FOLDER_HOME);
 		snprintf(root_dir, sizeof root_dir, "%s%s", docs ? docs : "./", APP_NAME);
 	}
+	forward_slashes(root_dir);
 	n = strlen(root_dir);
 	while (n > 1 && (root_dir[n - 1] == '/' || root_dir[n - 1] == '\\'))
 		root_dir[--n] = '\0';

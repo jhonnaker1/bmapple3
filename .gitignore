@@ -34,3 +34,4 @@ docs/a*/*.md
 .DS_Store
 tools/a3run/build/
 build-desktop/
+build-win/
