@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 – 2026-12-10
+
+The repository now also holds a desktop version of BMApple3 for macOS,
+Windows and Linux (src/desktop), published separately as Desktop Preview 1;
+it isn't part of this release, which is the Pi's.
 
 - *Machine*, *Boot ROM* chooses the boot ROM: the Apple III's own or Rob
   Justice's SOSHDBOOT, which starts SOS from a hard disk
@@ -12,7 +16,8 @@
 - Tested: on a Pi 5 (SOSHDBOOT starts Rob Justice's `sos_selector_hd.po` to
   Selector /// with the CFFA card in slot 4 and the Titan, Mockingboard and
   SoftCard in slots 1 to 3) and in the PC simulator (Selector /// as in
-  MAME 0.281). The Boot ROM menu choice itself was tried in the simulator
+  MAME 0.281). The Boot ROM menu choice itself was tried in the simulator (two new
+  simulator tests boot that disk, from `rom=` and from the menu)
 
 ## 0.1.0 – 2026-12-09
 

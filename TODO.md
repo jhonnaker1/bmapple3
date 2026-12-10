@@ -56,7 +56,7 @@
 - [x] CHANGELOG and VERSION for 0.1.0, Tested section (Pi 5)
 - [x] Machine > Boot ROM: apple3.rom or soshdboot.bin, saved as rom= (49a3092; Pi 5 tested with SOSHDBOOT)
 - [x] Simulator tests soshd and soshdmenu: SOSHDBOOT boots Rob Justice's sos_selector_hd.po (fetched at a fixed commit, SHA-256 checked) to Selector /// by frame 400, from rom= and from the menu's Boot ROM choice (112 tests)
-- [ ] The changes since 0.1.0 (Boot ROM menu, empty hard disk drive) are under "Unreleased" in the CHANGELOG: a 0.1.1 when the user asks
+- [x] 0.1.1 (Boot ROM menu, empty hard disk drive), released 2026-12-10
 
 ## 6. Release (only when the user asks)
 - [x] Delete the inherited tag v0.1.0
