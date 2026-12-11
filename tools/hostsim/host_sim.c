@@ -73,6 +73,8 @@
 #include "../../src/host.h"
 #include "live.h"
 
+uint64_t a3_cycles(void);   /* src/apple3 (C linkage) */
+
 /* src/port/fswrap.c is built in, with its __real_ calls going straight to
    the C library (the PC has no --wrap; the emulator's calls don't go through
    it, so on the PC only the menu's browser and the script's ls and stat
@@ -755,7 +757,8 @@ static void run_script(void)
 			        __wrap_stat(path, &st) != 0 ? "missing"
 			        : S_ISDIR(st.st_mode) ? "dir" : "file");
 		} else if (strcmp(cmd, "quit") == 0) {
-			fprintf(stderr, "[sim] quit at frame %ld (%.2f s)\n", frame, now);
+			fprintf(stderr, "[sim] quit at frame %ld (%.2f s, %llu CPU cycles)\n", frame, now,
+			        (unsigned long long)a3_cycles());
 			exit(0);
 		}
 	}

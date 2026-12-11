@@ -31,6 +31,9 @@ int a3_init(const uint8_t *rom, int ram_kb);
 /* Another 4K boot ROM, used from the next power-on. */
 void a3_set_rom(const uint8_t *rom);
 void a3_set_ram(int ram_kb);              /* takes effect at a3_power_on */
+/* Hardware-documented CPU timing (Apple's timing PROM and video scan ROM)
+   instead of MAME's; see shim/NClock.hpp */
+void a3_set_documented_timing(int on);
 int a3_ram_kb(void);
 void a3_power_on(void);                   /* cold start */
 void a3_reset_key(int with_ctrl);         /* RESET (NMI) or CTRL-RESET */

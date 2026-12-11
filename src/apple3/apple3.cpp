@@ -662,6 +662,15 @@ static void c0xx_w(uint32_t offset, uint8_t data)
 
 /* ------------------------------------------------------------------- bus */
 
+/* What a bus access is, for timing=documented (NClock.hpp): FSPACE is the clock
+   chip (C07x), the ACIA (C0Fx) and the VIAs (FFDx, FFEx); RAMEN is off for
+   the rest of I/O, the cards' space and the ROM. */
+static inline void bus_access(A3Access a) { m.clock.access = a; }
+static inline A3Access c0xx_access(uint32_t offset)
+{
+    return ((offset & 0xf0) == 0x70 || (offset & 0xf0) == 0xf0) ? A3_ACC_FSPACE : A3_ACC_OTHER;
+}
+
 uint8_t MMU::read(uint32_t offset)
 {
     offset &= 0xffff;
@@ -669,8 +678,10 @@ uint8_t MMU::read(uint32_t offset)
     /* /INH: a card takes the address over */
     if (m.inh_mask)
         for (int i = 1; i <= 4; i++)
-            if ((m.inh_mask & (1 << i)) && m.slots[i]->inh_check((uint16_t)offset, false))
+            if ((m.inh_mask & (1 << i)) && m.slots[i]->inh_check((uint16_t)offset, false)) {
+                bus_access(A3_ACC_OTHER);
                 return m.slots[i]->read_inh((uint16_t)offset);
+            }
 
     /* (zp),y or (zp,x) read */
     if ((m.indir_bank & 0x80) && offset >= 0x100)
@@ -689,11 +700,15 @@ uint8_t MMU::read(uint32_t offset)
     if (offset < 0xa000) return m.bank4[offset - 0x2000];
     if (offset < 0xc000) return m.bank5[offset - 0xa000];
     if (offset < 0xc100) {
-        if (m.via_0_a & ENV_IOENABLE) return c0xx_r(offset - 0xc000);
+        if (m.via_0_a & ENV_IOENABLE) {
+            bus_access(c0xx_access(offset));
+            return c0xx_r(offset - 0xc000);
+        }
         return m.bank8[offset - 0xc000];
     }
     if (offset < 0xc500) {
         if (!(m.via_0_a & ENV_IOENABLE)) return m.bank9[offset - 0xc100];
+        bus_access(A3_ACC_OTHER);
         if (A3Card *c = m.slots[(offset >> 8) & 7]) {
             if (c->take_c800()) m.cnxx_slot = (offset >> 8) & 7;
             return c->read_cnxx(offset & 0xff);
@@ -703,6 +718,7 @@ uint8_t MMU::read(uint32_t offset)
     if (offset < 0xc800) return m.bank10[offset - 0xc500];
     if (offset < 0xd000) {
         if (!(m.via_0_a & ENV_IOENABLE)) return m.bank11[offset - 0xc800];
+        bus_access(A3_ACC_OTHER);
         if (offset == 0xcfff) m.cnxx_slot = -1;
         if (m.cnxx_slot > 0 && m.slots[m.cnxx_slot])
             return m.slots[m.cnxx_slot]->read_c800(offset & 0x7ff);
@@ -712,10 +728,15 @@ uint8_t MMU::read(uint32_t offset)
 
     if (offset >= 0xffc0 && offset <= 0xffcf)
         return m.bank7wr[offset - 0xf000];
-    if (offset >= 0xffd0 && offset <= 0xffdf && (m.via_1_a & 0x40))
+    if (offset >= 0xffd0 && offset <= 0xffdf && (m.via_1_a & 0x40)) {
+        bus_access(A3_ACC_FSPACE);
         return m.via[0].read(offset);
-    if (offset >= 0xffe0 && offset <= 0xffef && (m.via_1_a & 0x40))
+    }
+    if (offset >= 0xffe0 && offset <= 0xffef && (m.via_1_a & 0x40)) {
+        bus_access(A3_ACC_FSPACE);
         return m.via[1].read(offset);
+    }
+    if (m.via_0_a & ENV_ROMENABLE) bus_access(A3_ACC_OTHER);
     return m.bank7rd[offset - 0xf000];
 }
 
@@ -732,6 +753,7 @@ void MMU::write(uint32_t offset, uint8_t data)
     if (m.inh_mask)
         for (int i = 1; i <= 4; i++)
             if ((m.inh_mask & (1 << i)) && m.slots[i]->inh_check((uint16_t)offset, true)) {
+                bus_access(A3_ACC_OTHER);
                 m.slots[i]->write_inh((uint16_t)offset, data);
                 return;
             }
@@ -744,7 +766,7 @@ void MMU::write(uint32_t offset, uint8_t data)
     bool wp = (m.via_0_a & ENV_WRITEPROT) != 0;
     bool io = (m.via_0_a & ENV_IOENABLE) != 0;
     if (offset < 0xc100) {
-        if (io) c0xx_w(offset - 0xc000, data);
+        if (io) { bus_access(c0xx_access(offset)); c0xx_w(offset - 0xc000, data); }
         else if (!wp) m.bank8[offset - 0xc000] = data;
         return;
     }
@@ -752,6 +774,7 @@ void MMU::write(uint32_t offset, uint8_t data)
         if (!io) {
             if (!wp) m.bank9[offset - 0xc100] = data;
         } else if (A3Card *c = m.slots[(offset >> 8) & 7]) {
+            bus_access(A3_ACC_OTHER);
             if (c->take_c800()) m.cnxx_slot = (offset >> 8) & 7;
             c->write_cnxx(offset & 0xff, data);
         }
@@ -765,6 +788,7 @@ void MMU::write(uint32_t offset, uint8_t data)
         if (!io) {
             if (!wp) m.bank11[offset - 0xc800] = data;
         } else {
+            bus_access(A3_ACC_OTHER);
             if (offset == 0xcfff) m.cnxx_slot = -1;
             if (m.cnxx_slot > 0 && m.slots[m.cnxx_slot])
                 m.slots[m.cnxx_slot]->write_c800(offset & 0x7ff, data);
@@ -778,8 +802,10 @@ void MMU::write(uint32_t offset, uint8_t data)
     if (offset >= 0xffc0 && offset <= 0xffcf) {
         if (!wp) m.bank7wr[offset - 0xf000] = data;
     } else if (offset >= 0xffd0 && offset <= 0xffdf && (m.via_1_a & 0x40)) {
+        bus_access(A3_ACC_FSPACE);
         m.via[0].write(offset, data);
     } else if (offset >= 0xffe0 && offset <= 0xffef && (m.via_1_a & 0x40)) {
+        bus_access(A3_ACC_FSPACE);
         m.via[1].write(offset, data);
     } else if (!wp) {
         m.bank7wr[offset - 0xf000] = data;
@@ -1287,6 +1313,7 @@ void a3_run_frame(void)
 }
 
 uint64_t a3_cycles(void) { return m.clock.cycles; }
+void a3_set_documented_timing(int on) { m.clock.documented = on != 0; }
 uint64_t a3_time_us(void) { return m.clock.time * 1000000 / a3time::UNITS_PER_SECOND; }
 const uint8_t *a3_screen(void) { return m.screen; }
 const uint32_t *a3_palette(void) { return m.palette; }

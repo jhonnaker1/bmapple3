@@ -75,8 +75,8 @@ apple3.org (left out if apple3.org can't be reached). The tests start SOS
 and BASIC, type a program in and run it, write to disks (and check the
 image afterwards), save and load states, start the games and steer
 Sandman's player with the joystick, run the diagnostics' and Confidence
-program's tests, print to the serial port and send to a TCP server, and
-check the menu, settings, the cards and the sound. The script's `text` command prints the Apple
+program's tests, print to the serial port and send to a TCP server, run Confidence with
+the hardware-documented CPU timing (`timing=documented`), and check the menu, settings, the cards and the sound. The script's `text` command prints the Apple
 III's text screen (its video memory) so the tests can read it. Before
 them, `tools/a3run/units.cpp` tests chips of the core on their own (the
 clock chip's interrupts, the 6522 counting lines, a mode changed partway
@@ -92,6 +92,11 @@ More tests run when their files are there:
 
 Each test runs in its own folder under `tools/hostsim/out/`, which stands
 in for the SD card, with its log (`log.txt`) and screenshots (`.ppm`).
+
+`BMAPPLE3_TEST_OPTS` adds options to every test's command line:
+`BMAPPLE3_TEST_OPTS=timing=documented tools/hostsim/run_tests.sh` runs
+them all with the hardware-documented CPU timing (one test, `doctiming`,
+always does).
 
 ## Using it live
 

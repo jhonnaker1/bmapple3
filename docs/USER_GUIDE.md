@@ -349,6 +349,7 @@ edited from the web UI.
 | `slot1` to `slot4`  | `cffa2`, `thclock`, `applicard`, `focusdrive`, `cmsscsi`, `titan3plus2`, `softcard3`, `mockingboard`, `mouse`, `grafex`, none | none | The card in each slot (Machine, Slot 1 to 4) |
 | `ram`               | `128`, `256`, `512`          | `256`    | The Apple III's memory in K (Machine, Memory) |
 | `rom`               | a file in `roms`             | `apple3.rom` | The boot ROM |
+| `timing`            | `mame`, `documented`         | `mame`   | How the CPU's speed is worked out: as MAME does, or as Apple's own documents show the hardware doing it (see How close it is to a real Apple III) |
 | `serial`            | `none`, `printer`, `tcp:HOST:PORT`, `listen:PORT` | `none` | The serial port (Machine, Serial Port) |
 | `write_protect`     | `0`, `1`                     | `0`      | Disks put in are write-protected (Disks, Write-Protect Disks Put In) |
 | `joystick`          | `pad1`, `pad2`, `gpio1`, `gpio2`, `none` | `pad1` | What moves the joystick (Joystick) |
@@ -400,15 +401,29 @@ whose memory, disk, video and keyboard tests pass as they do on MAME, with
 their screens the same pixel for pixel. Where BMApple3 and MAME differ:
 
 - The diagnostics' sound test plays its tone about 20% higher than MAME
-  does (the bells are the same): the Apple III's speed while it draws the
-  screen is worked out differently.
+  does (840 Hz against 701; the bells are the same). The timing worked out
+  from Apple's own schematics and timing PROMs gives 839 Hz too (see
+  `timing=documented` below), so MAME is likely the one that is off here.
 - The clock chip's time is the Pi's: setting it from the Apple III is
   ignored, and its interrupts come as the Pi's clock ticks over.
 - The Confidence program's disk switch test passes here; MAME's drive
   never shows the disk going out, so MAME waits there.
 
-Without a real Apple III to compare, it isn't known which is right in
-these cases.
+Without a real Apple III to compare, it isn't known for certain which is
+right in these cases.
+
+**`timing=documented`** (hardware-documented timing) times the 6502 as Apple's Level 2 Service Reference
+Manual (1982) shows the hardware doing it, from its schematics and the
+equations of the timing PROM (342-0046) and the video scan ROM (341-0030):
+in 2 MHz mode, only accesses to RAM wait for the video while the screen is
+drawn or the memory refreshed; the ROM and most I/O don't, and the 6522s,
+the 6551 and the clock chip are always run at 1 MHz. MAME (and BMApple3 by
+default) instead slows every cycle while a line is drawn. For most
+software the two come out within a percent or two of each other: the
+tests pass both ways. It is off by default as MAME is BMApple3's reference,
+and it hasn't been compared with a real Apple III. It isn't cycle-exact
+either: the 1 MHz wait for the 6522s, 6551 and clock chip is simplified,
+and PROM 342-0043's extra wait state isn't modelled.
 
 ## Troubleshooting
 

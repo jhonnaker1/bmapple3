@@ -6,7 +6,19 @@
   second 6522, by the vertical blank): the Confidence program's check of
   its shift register now passes, and its Machine Configuration screen is
   the same as MAME's pixel for pixel
-- Tested: in the PC simulator only (113 tests)
+- New option `timing=documented` (hardware-documented timing): the 6502's
+  speed as Apple's timing logic sets it (Level 2 Service Reference Manual,
+  1982: schematic sheet 10, timing PROM 342-0046, video scan ROM
+  341-0030), instead of MAME's: in 2 MHz mode only RAM accesses wait for
+  the video and the memory refresh; the 6522s, the 6551 and the clock chip
+  run at 1 MHz (simplified; not cycle-exact). `timing=mame`, as before, is
+  the default. With it the diagnostics' sound test gives the same tones as
+  without (840 Hz DAC tone, 144/162 Hz bells), which suggests MAME's
+  701 Hz is the one that is off
+- PC simulator: BMAPPLE3_TEST_OPTS adds options to every test (e.g.
+  `timing=documented`); the quit line gives the CPU cycles run
+- Tested: in the PC simulator only (118 tests; the 113 others also pass
+  with `timing=documented`)
 
 ## 0.1.1 – 2026-12-10
 

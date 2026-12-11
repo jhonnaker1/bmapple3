@@ -179,11 +179,20 @@ const char *bmapple3_machine_text(void)
 	return text;
 }
 
+/* timing=documented: the CPU's speed as Apple's timing PROM sets it (only
+   RAM waits for the video, the VIAs/ACIA/clock run at 1 MHz); timing=mame
+   (the default): as MAME times it */
+static int documented_timing(void)
+{
+	return strcmp(host_option("timing", "mame"), "documented") == 0;
+}
+
 static void power_on(void)
 {
 	if (!have_rom)
 		return;
 	a3_set_ram(bmapple3_ram());
+	a3_set_documented_timing(documented_timing());
 	a3_power_on();
 }
 
@@ -937,6 +946,9 @@ void bmapple3_main(void)
 	if (bmapple3_cffa_slot() == 0 && (host_option("hd1", "")[0] || host_option("hd2", "")[0]))
 		bmapple3_save_setting("slot1", "cffa2");
 	install_cards();
+	a3_set_documented_timing(documented_timing());
+	if (documented_timing())
+		printf("BMApple3: hardware-documented CPU timing (timing=documented)\n");
 	a3_power_on();
 	apply_view();
 	printf("BMApple3: %s\n", bmapple3_machine_text());

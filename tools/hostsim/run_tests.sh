@@ -13,7 +13,9 @@
 # mirror into ~/.cache/bmapple3 (checked against their SHA-256). With
 # BMAPPLE3_IMAGES set to a folder with bosboot.dsk and demodisk.dsk (BOS and
 # the Apple /// Plus demonstrations), they are tried too. Output, including
-# screenshots (.ppm), goes to tools/hostsim/out/.
+# screenshots (.ppm), goes to tools/hostsim/out/. BMAPPLE3_TEST_OPTS adds
+# options to every test's command line (BMAPPLE3_TEST_OPTS=timing=documented
+# runs them all with the hardware-documented CPU timing).
 #
 
 set -u
@@ -44,7 +46,7 @@ run() {
         touch "$OUT/$name/roms/.copied"
     fi
     (cd "$OUT/$name" && printf "$script" | BMAPPLE3_REFRESH=$refresh \
-        BMAPPLE3_CMDLINE="root=. $cmdline" "$SIM" > log.txt 2>&1)
+        BMAPPLE3_CMDLINE="root=. $cmdline ${BMAPPLE3_TEST_OPTS-}" "$SIM" > log.txt 2>&1)
 }
 
 # check_log NAME REGEX MESSAGE: the log must contain REGEX
@@ -211,7 +213,7 @@ run() {
     local name=$1 cmdline=$2 script=$3
     mkdir -p "$OUT/$name"
     (cd "$OUT/$name" && printf "$script" | BMAPPLE3_SIM_STACK_KB=128 BMAPPLE3_REFRESH=60 \
-        BMAPPLE3_CMDLINE="root=. $cmdline" "$SIM" > log.txt 2>&1)
+        BMAPPLE3_CMDLINE="root=. $cmdline ${BMAPPLE3_TEST_OPTS-}" "$SIM" > log.txt 2>&1)
 }
 
 # ---- Tests ------------------------------------------------------------------
@@ -398,8 +400,7 @@ print(n)' "$@" 2>/dev/null || echo 0
     fi
     check_text disktest "^DISK +\\(PASSED\\)" "and the DISK test passes (read/write too)"
     # Apple's Confidence program checks the machine as it starts (Return:
-    # Machine Configuration). The E 6522's shift register is "err" here and
-    # OK on MAME (TODO.md), so only the rest is checked.
+    # Machine Configuration).
     mkdir -p "$OUT/confidence/roms" "$OUT/confidence/disks"
     cp "$ROM" "$OUT/confidence/roms/"; cp "$CACHE/Apple3Confidence.dsk" "$OUT/confidence/disks/"
     run confidence "disk1=./disks/Apple3Confidence.dsk" '2400 key 0x28 1\n2404 key 0x28 0\n3600 text\n3601 quit\n'
@@ -407,6 +408,15 @@ print(n)' "$@" 2>/dev/null || echo 0
     check_text confidence "D\.6522( +\[\*\]){6}" "the D 6522 passes all six checks"
     check_text confidence "E\.6522( +\[\*\]){6}" "and the E 6522 too (its shift register clocked by CB1, the vertical blank, as on MAME)"
     check_text confidence "IRQ +\[\*\] +I/O NMI +\[\*\] +ACIA +\[\*\]" "and the IRQ, NMI and the 6551"
+    # ...and with the hardware-documented CPU timing (timing=documented, NClock.hpp)
+    mkdir -p "$OUT/doctiming/roms" "$OUT/doctiming/disks"
+    cp "$ROM" "$OUT/doctiming/roms/"; cp "$CACHE/Apple3Confidence.dsk" "$OUT/doctiming/disks/"
+    run doctiming "disk1=./disks/Apple3Confidence.dsk timing=documented" '2400 key 0x28 1\n2404 key 0x28 0\n3600 text\n3601 quit\n'
+    check_log doctiming "hardware-documented CPU timing" "timing=documented is taken"
+    check_text doctiming "Memory Map good for: 256K" "with it, Confidence finds 256K"
+    check_text doctiming "D\.6522( +\[\*\]){6}" "and both 6522s pass"
+    check_text doctiming "E\.6522( +\[\*\]){6}" "(the E 6522 too)"
+    check_text doctiming "IRQ +\[\*\] +I/O NMI +\[\*\] +ACIA +\[\*\]" "and the IRQ, NMI and the 6551"
     # Its other tests, from the main menu (Escape, then down the list): the
     # memory test runs pass after pass...
     CONF='2400 key 0x28 1\n2404 key 0x28 0\n3600 key 0x29 1\n3604 key 0x29 0\n'
@@ -502,7 +512,7 @@ if [ -n "${BMAPPLE3_ADTPRO:-}" ] && command -v java > /dev/null; then
         local name=$1 cmdline=$2 script=$3 port=$((20000 + RANDOM % 20000)) simpid javapid
         (cd "$OUT/$name" && printf "$script" | \
             BMAPPLE3_SIM_STACK_KB=128 BMAPPLE3_SIM_REALTIME=1 BMAPPLE3_REFRESH=60 \
-            BMAPPLE3_CMDLINE="root=. serial=listen:$port $cmdline" "$SIM" > log.txt 2>&1) &
+            BMAPPLE3_CMDLINE="root=. serial=listen:$port $cmdline ${BMAPPLE3_TEST_OPTS-}" "$SIM" > log.txt 2>&1) &
         simpid=$!
         for i in $(seq 1 20); do grep -q 'listening on port' "$OUT/$name/log.txt" 2>/dev/null && break; sleep 0.5; done
         printf 'SerialIPPort=%s\nSerialIPHost=127.0.0.1\n' "$port" > "$OUT/$name/ADTPro.properties"
