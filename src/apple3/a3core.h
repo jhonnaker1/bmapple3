@@ -92,7 +92,8 @@ uint64_t a3_time_us(void);                /* emulated time */
 /* 560x192, each byte a palette index 0..31 */
 const uint8_t *a3_screen(void);
 const uint32_t *a3_palette(void);         /* 32 entries, 0x00RRGGBB */
-int a3_video_mode(void);                  /* 0 text40, 1 text80, 2 hgr, 3 chgr, 4 shgr, 5 chires */
+int a3_video_mode(void);                  /* 0 text40, 1 text80, 2 hgr, 3 chgr, 4 shgr, 5 chires,
+                                             Apple II emulation: 6 lo-res, 7 lo-res + text, 8 hgr + text */
 int a3_screen_text(char *out, int size);  /* the text screen as ASCII lines */
 
 void a3_key(int matrix, int down);

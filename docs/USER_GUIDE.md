@@ -423,7 +423,9 @@ software the two come out within a percent or two of each other: the
 tests pass both ways. It is off by default as MAME is BMApple3's reference,
 and it hasn't been compared with a real Apple III. It isn't cycle-exact
 either: the 1 MHz wait for the 6522s, 6551 and clock chip is simplified,
-and PROM 342-0043's extra wait state isn't modelled.
+and PROM 342-0043's extra wait state is modelled from a guess at what its
+signals mean (a short wait at the next instruction after an extended
+indirect access).
 
 ## Troubleshooting
 

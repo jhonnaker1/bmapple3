@@ -47,6 +47,7 @@ public:
     bool video = false;    /* environment register bit 5 */
     bool documented = false;   /* hardware-documented timing */
     A3Access access = A3_ACC_RAM;   /* the current cycle's bus access */
+    uint32_t wait = 0;     /* RDY held low before the next cycle (units) */
 
     /* DSPLY for each line (0 = the first visible) and state: bit 0 with the
        screen off, bit 1 with it on */
@@ -68,6 +69,8 @@ public:
                     cost = a3time::UNITS_PER_SLOW_CYCLE;
             }
         }
+        cost += wait;
+        wait = 0;
         access = A3_ACC_RAM;
         cycles++;
         time += cost;

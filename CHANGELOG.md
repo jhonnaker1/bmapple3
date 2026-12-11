@@ -15,10 +15,17 @@
   the default. With it the diagnostics' sound test gives the same tones as
   without (840 Hz DAC tone, 144/162 Hz bells), which suggests MAME's
   701 Hz is the one that is off
+- Apple II emulation shows lo-res graphics (Applesoft's GR) and the mixed
+  modes (graphics with four text lines at the bottom), as the Apple III's
+  video mode ROM 342-0032 has them; before, as on MAME, these were drawn
+  as text, 80-column text or super hi-res. Native Apple III modes are as
+  before
+- `timing=documented` also has PROM 342-0043's wait state, as read from
+  its equations (not confirmed on the schematic)
 - PC simulator: BMAPPLE3_TEST_OPTS adds options to every test (e.g.
   `timing=documented`); the quit line gives the CPU cycles run
-- Tested: in the PC simulator only (118 tests; the 113 others also pass
-  with `timing=documented`)
+- Tested: in the PC simulator only (123 tests, all of them also with
+  `timing=documented`)
 
 ## 0.1.1 – 2026-12-10
 

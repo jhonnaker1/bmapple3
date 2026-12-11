@@ -12,7 +12,9 @@
 # and System Utilities 1.1 (.woz), are fetched from the Asimov archive's
 # mirror into ~/.cache/bmapple3 (checked against their SHA-256). With
 # BMAPPLE3_IMAGES set to a folder with bosboot.dsk and demodisk.dsk (BOS and
-# the Apple /// Plus demonstrations), they are tried too. Output, including
+# the Apple /// Plus demonstrations), they are tried too; with
+# Apple3Apple][emulation.dsk and dos33.dsk (Apple's Apple II emulation disk
+# and an Apple II DOS 3.3 System Master), the Apple II graphics modes. Output, including
 # screenshots (.ppm), goes to tools/hostsim/out/. BMAPPLE3_TEST_OPTS adds
 # options to every test's command line (BMAPPLE3_TEST_OPTS=timing=documented
 # runs them all with the hardware-documented CPU timing).
@@ -322,6 +324,26 @@ if [ -n "$IMAGES" ] && [ -f "$IMAGES/demodisk.dsk" ]; then
     check_text demo "Apple Business BASIC v1.1" "the demonstrations start Business BASIC"
     check_text demo "To see the menu, press ESCAPE" "and run"
     colour demo demo 0 119 34 30000 "colour graphics (the sales chart's green)"
+fi
+# Apple's Apple II emulation disk, then DOS 3.3: Applesoft's GR (lo-res
+# with four text lines), full-screen lo-res and HGR with text (video mode
+# ROM 342-0032's Apple II modes, chosen by VIA E PA6)
+if [ -n "$IMAGES" ] && [ -f "$IMAGES/Apple3Apple][emulation.dsk" ] && [ -f "$IMAGES/dos33.dsk" ]; then
+    card a2emu "$IMAGES/Apple3Apple][emulation.dsk" "$IMAGES/dos33.dsk"
+    rm -f "$OUT/a2emu/bmapple3.cfg"   # "insert" saves disk1=
+    BMAPPLE3_SIM_TYPE_FRAMES=3 run a2emu "disk1=./disks/Apple3Apple][emulation.dsk" \
+        '700 key 0x28 1\n704 key 0x28 0\n1000 eject 1\n1010 insert 1 ./disks/dos33.dsk\n1100 key 0x28 1\n1104 key 0x28 0\n1700 text\n1800 type GR\\n\n1900 type FOR I=0 TO 15:COLOR=I:VLIN 0,39 AT I*2:VLIN 0,39 AT I*2+1:NEXT\\n\n2700 shot mixed.ppm\n2800 type POKE -16302,0\\n\n3000 shot full.ppm\n3100 type HGR:HCOLOR=3:HPLOT 0,0 TO 279,159:HPLOT 0,159 TO 279,0\\n\n3800 shot hgr.ppm\n3801 quit\n'
+    rm -f "$OUT/a2emu/bmapple3.cfg"
+    check_text a2emu "DOS VERSION 3.3" "Apple II emulation starts DOS 3.3"
+    colour a2emu full 65 255 156 8000 "lo-res in the Apple II's colours (aqua, colour 14)"
+    colour a2emu full 172 170 172 20000 "full-screen lo-res shows the text page as blocks"
+    n=$(count a2emu mixed 172 170 172)
+    if [ "$n" -ge 8000 ] && [ "$n" -lt 12000 ]; then
+        pass "a2emu: GR's mixed mode: lo-res with four text lines"
+    else
+        fail a2emu "GR's mixed mode ($n grey pixels, see out/a2emu)"
+    fi
+    colour a2emu hgr 255 255 255 3000 "HGR with four text lines"
 fi
 # Games: Chomp and Tic-Tac-Toe are ProDOS-order .dsk images (the order is
 # told by their contents); Sandman's demo waits on the 6522's timer 2.

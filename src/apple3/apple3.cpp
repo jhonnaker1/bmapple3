@@ -814,6 +814,13 @@ void MMU::write(uint32_t offset, uint8_t data)
 
 void MMU::sync_begin()
 {
+    /* timing=documented: the status PROM 342-0043 holds RDY low on the
+       opcode fetch (IOSYNC) in 2 MHz mode while ABK4, the latched extended
+       indirect bank, is still on: read here (not confirmed on a schematic
+       sheet) as a half slot's wait after each extended (zp),Y or (zp,X)
+       access, while the bank latch lets go */
+    if (m.clock.documented && (m.indir_bank & 0x80) && !m.clock.slow)
+        m.clock.wait += a3time::UNITS_PER_SLOT;
     m.sync = true;
     m.indir_bank = 0;
 }
@@ -926,6 +933,22 @@ static void graphics_hgr(int y0, int y1)
     }
 }
 
+/* Apple II lo-res, in Apple II emulation only (video mode ROM 342-0032's
+   AIILORES): the 40-column text page's bytes as two blocks each, the low
+   nibble above, in the Apple II's 16 colours */
+static void graphics_lores(int y0, int y1)
+{
+    for (int line = y0; line < y1; line++) {
+        int y = line >> 3, half = (line & 7) >> 2;
+        uint32_t base = m.ram_size - 0x8000 + text_map[y] + (m.flags & VAR_VM2 ? 0x0400 : 0);
+        uint8_t *dest = &m.screen[line * A3_SCREEN_W];
+        for (int x = 0; x < 40; x++) {
+            uint8_t c = (uint8_t)(16 + ((m.ram[base + x] >> (half * 4)) & 0x0f));
+            memset(dest + x * 14, c, 14);
+        }
+    }
+}
+
 static void graphics_chgr(int y0, int y1)
 {
     for (int y = y0; y < y1; y++) {
@@ -1012,6 +1035,14 @@ static void graphics_chires(int y0, int y1)
 
 int a3_video_mode(void)
 {
+    /* VIA E port A bit 6 low (AIISW*): Apple II emulation. Its modes (video
+       mode ROM 342-0032): TEXT is 40-column text whatever MIX and HIRES
+       are; else hi-res or lo-res, with MIX the bottom four text lines */
+    if (!(m.via_1_a & 0x40)) {
+        if (m.flags & VAR_VM0) return 0;
+        if (m.flags & VAR_VM3) return (m.flags & VAR_VM1) ? 8 : 2;
+        return (m.flags & VAR_VM1) ? 7 : 6;
+    }
     switch (m.flags & (VAR_VM3 | VAR_VM1 | VAR_VM0)) {
     case 0: case VAR_VM0: return 0;
     case VAR_VM1: case VAR_VM1 | VAR_VM0: return 1;
@@ -1036,7 +1067,19 @@ static void render_to(int y)
     case 2: graphics_hgr(y0, y); break;
     case 3: graphics_chgr(y0, y); break;
     case 4: graphics_shgr(y0, y); break;
-    default: graphics_chires(y0, y); break;
+    case 5: graphics_chires(y0, y); break;
+    case 6: graphics_lores(y0, y); break;
+    default: {
+        /* Apple II mixed: graphics, and text from line 160 (ROM 342-0032's
+           MIX * V2 * V4) */
+        int split = y < 160 ? y : 160;
+        if (y0 < split) {
+            if (a3_video_mode() == 7) graphics_lores(y0, split);
+            else graphics_hgr(y0, split);
+        }
+        if (y > 160) text40(y0 > 160 ? y0 : 160, y);
+        break;
+    }
     }
     m.render_y = y;
 }
