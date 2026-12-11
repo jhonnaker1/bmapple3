@@ -814,13 +814,15 @@ void MMU::write(uint32_t offset, uint8_t data)
 
 void MMU::sync_begin()
 {
-    /* timing=documented: the status PROM 342-0043 holds RDY low on the
-       opcode fetch (IOSYNC) in 2 MHz mode while ABK4, the latched extended
-       indirect bank, is still on: read here (not confirmed on a schematic
-       sheet) as a half slot's wait after each extended (zp),Y or (zp,X)
-       access, while the bank latch lets go */
+    /* timing=documented: the status PROM 342-0043 (U174) pulls RDY low
+       (through the 74LS05 U164) on the opcode fetch (SYNC) in 2 MHz mode
+       while ABK4, the extended bank latch's (LS399 U10) flag, is still on
+       after an extended (zp),Y or (zp,X) access. The latch is clocked back
+       to the bank register in SYNC's Q3* half (LS51 U136, CLKBK), so the
+       fetch is run once more, from the right bank (wire list, Level 2
+       Service Reference Manual) */
     if (m.clock.documented && (m.indir_bank & 0x80) && !m.clock.slow)
-        m.clock.wait += a3time::UNITS_PER_SLOT;
+        m.clock.rdy_hold = true;
     m.sync = true;
     m.indir_bank = 0;
 }

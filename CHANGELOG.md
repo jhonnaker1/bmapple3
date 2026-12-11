@@ -20,8 +20,10 @@
   video mode ROM 342-0032 has them; before, as on MAME, these were drawn
   as text, 80-column text or super hi-res. Native Apple III modes are as
   before
-- `timing=documented` also has PROM 342-0043's wait state, as read from
-  its equations (not confirmed on the schematic)
+- `timing=documented` also has the status PROM 342-0043's wait state, as
+  traced through the manual's wire list: in 2 MHz mode the opcode fetch
+  after an extended indirect access is run twice, while the bank latch
+  goes back to the bank register
 - PC simulator: BMAPPLE3_TEST_OPTS adds options to every test (e.g.
   `timing=documented`); the quit line gives the CPU cycles run
 - Tested: in the PC simulator only (123 tests, all of them also with

@@ -47,7 +47,7 @@ public:
     bool video = false;    /* environment register bit 5 */
     bool documented = false;   /* hardware-documented timing */
     A3Access access = A3_ACC_RAM;   /* the current cycle's bus access */
-    uint32_t wait = 0;     /* RDY held low before the next cycle (units) */
+    bool rdy_hold = false; /* RDY low for the next cycle: it is run twice */
 
     /* DSPLY for each line (0 = the first visible) and state: bit 0 with the
        screen off, bit 1 with it on */
@@ -59,6 +59,16 @@ public:
         uint32_t cost;
         if (documented) {
             cost = documented_cost();
+            if (rdy_hold) {
+                /* RDY low: the 6502 repeats the cycle, which waits for
+                   the video as any other would */
+                uint32_t pos = frame_pos;
+                frame_pos += cost;
+                if (frame_pos >= a3time::UNITS_PER_FRAME) frame_pos -= a3time::UNITS_PER_FRAME;
+                cost += documented_cost();
+                frame_pos = pos;
+                rdy_hold = false;
+            }
         } else {
             cost = a3time::UNITS_PER_FAST_CYCLE;
             if (slow) {
@@ -69,8 +79,6 @@ public:
                     cost = a3time::UNITS_PER_SLOW_CYCLE;
             }
         }
-        cost += wait;
-        wait = 0;
         access = A3_ACC_RAM;
         cycles++;
         time += cost;
