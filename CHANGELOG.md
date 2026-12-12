@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 – 2026-12-12
 
 - The 6522's shift register can be clocked by CB1, as in MAME (on the
   second 6522, by the vertical blank): the Confidence program's check of

@@ -65,6 +65,7 @@
 - [x] Commit, create jhonnaker1/bmapple3, CI green, release 0.1.0 with an honest Tested section (v0.1.0, 2026-12-09)
 - [x] Release 0.1.1 (b5036f8, 2026-12-10): Boot ROM menu, SOSHDBOOT hard-disk boot, empty hard disk drive fix; zip checked (0.1.1 kernels, no ROMs or disks); Tested: Pi 5 (SOSHDBOOT by rom=) and the simulator (the menu choice)
 - [ ] After a Pi 4 test (or the Boot ROM menu choice tried on a Pi), update the 0.1.1 notes' Tested section in the user's words
+- [x] Release 0.2.0 (2026-12-12): Apple II emulation lo-res and mixed modes, timing=documented, unknown-opcode log limit; Tested: Pi 5 and Pi 4 (emulation disk, DOS 3.3, lo-res, Sandman) + simulator
 
 ## 7. Desktop app (macOS, Windows, Linux; src/desktop, SDL3)
 - [x] Step 1, macOS: host_sdl.c + CMake; Sandman at 100%, keyboard, F12 menu, clean quit (0f6b3c3)
