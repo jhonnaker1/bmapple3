@@ -31,4 +31,6 @@ A3_ROOT ?= .
 A3_CXXFLAGS = -std=gnu++20 -I $(A3_ROOT)/src/apple3 -I $(A3_ROOT)/src/apple3/shim \
               -I $(A3_ROOT)/third_party/gssquared/src -I $(A3_ROOT)/third_party/z80
 A3_HEADERS = $(wildcard $(A3_ROOT)/src/apple3/*.h) $(A3_ROOT)/src/apple3/shim/cpu.hpp \
-             $(A3_ROOT)/src/apple3/shim/NClock.hpp
+             $(A3_ROOT)/src/apple3/shim/NClock.hpp \
+             $(A3_ROOT)/third_party/gssquared/src/cpus/base_6502.cpp \
+             $(A3_ROOT)/third_party/gssquared/src/cpus/cpu_traits.hpp

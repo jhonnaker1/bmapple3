@@ -2122,7 +2122,15 @@ inline void move_memory(cpu_state *cpu) {
 }
 
 inline void invalid_opcode(cpu_state *cpu, opcode_t opcode) {
-    fprintf(stdout, "Unknown opcode: %04X: 0x%02X", cpu->pc-1, ((unsigned int)opcode) & 0xFF);
+    // BMApple3: only the first few. A program that runs off into data (an
+    // Apple II disk booted on the Apple III, say) would otherwise print one
+    // per instruction, and on the Pi each line goes to the SD card's log,
+    // which stalls the emulator.
+    static unsigned shown = 0;
+    if (shown < 8) {
+        fprintf(stdout, "Unknown opcode: %04X: 0x%02X\n", cpu->pc-1, ((unsigned int)opcode) & 0xFF);
+        if (++shown == 8) fprintf(stdout, "Unknown opcode: no more shown\n");
+    }
     //cpu->halt = HLT_INSTRUCTION;
 }
 

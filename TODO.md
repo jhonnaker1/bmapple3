@@ -44,7 +44,7 @@
 - [x] Check out circle-stdlib (git --reference to BMTRS80's), build all five kernels; build_sdcard.sh passes; tests run on a 128K stack like a Circle core
 - [x] Hostsim slow-Pi check (2026-12-04, BMAPPLE3_SIM_WORK_US, Sandman with sound): 100% up to 16 ms of work a frame; 17 ms 97%, 20 ms 83% with the sound stretched but unbroken; 25 ms 66% and 35 ms 47% underrun constantly. Work per frame on an M3 Pro: 0.27 ms (SOS/BASIC), 0.40 ms with Mockingboard + Mouse + Grafex. Guess (not measured on those Pis): Pi 4 ~4 ms, Pi 3 / Zero 2 W ~8-10 ms, Pi 2 ~15 ms (close to the edge), Pi Zero / Zero W ~30 ms (about half speed, broken sound)
 - [x] Pi 5 8GB: runs at 100% (2026-12-01, after the 128K-stack fix); sound fixed to MAME's levels (user: works); disk saves retried every second (GSSquared return-value bug, fixed)
-- [ ] Pi 4
+- [x] Pi 4 (2026-12-12, Pi 4 Model B 4GB): Apple II emulation (DOS 3.3, lo-res), Sandman, all four cards configured, 100% speed; user: "everything worked great"
 
 ## 5. Front end and docs
 - [x] Menu font: kept xtrs's TRS-80 character set, credited (licenses/sdltrs.txt, trimmed to SDLTRS's and xtrs's notices; THIRD_PARTY.md)

@@ -24,10 +24,17 @@
   traced through the manual's wire list: in 2 MHz mode the opcode fetch
   after an extended indirect access is run twice, while the bank latch
   goes back to the bank register
+- A program that runs off into data (an Apple II disk booted on the Apple
+  III without Apple's emulation disk, say) no longer stalls the emulator:
+  only the first 8 unknown opcodes are logged. Before, each went to the
+  SD card's log, and the menu showed 0% speed
 - PC simulator: BMAPPLE3_TEST_OPTS adds options to every test (e.g.
   `timing=documented`); the quit line gives the CPU cycles run
-- Tested: in the PC simulator only (123 tests, all of them also with
-  `timing=documented`)
+- Tested: on a Pi 5 and a Pi 4 (Apple's Apple II emulation disk, then
+  DOS 3.3 and Applesoft's lo-res; Sandman; 100% speed), and
+  in the PC simulator (123 tests, all of them also with
+  `timing=documented`). `timing=documented` was tried in the simulator
+  only
 
 ## 0.1.1 – 2026-12-10
 

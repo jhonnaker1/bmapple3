@@ -17,7 +17,10 @@ BMApple3's changes, all in `cpus/base_6502.cpp` and marked "BMApple3":
 
 - `mmu->sync_begin()` / `mmu->sync_end()` around each opcode fetch (the
   6502's SYNC pin, which ends the Apple III's extended indirect addressing);
-- NMI (`cpu->nmi_pending`), which GSSquared's Apple II machines don't have.
+- NMI (`cpu->nmi_pending`), which GSSquared's Apple II machines don't have;
+- `invalid_opcode()` prints only the first 8 unknown opcodes (a program
+  running off into data printed one line per instruction, which on the Pi
+  goes to the SD card's log and stalled the emulator).
 
 And in `util/woz_nibblizer_525.cpp` and `util/woz.cpp`, marked "BMApple3":
 the whole-disk buffers (`disk_image_t`, 140K, and `nibblized_disk_t`) are
