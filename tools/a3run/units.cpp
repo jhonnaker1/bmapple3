@@ -8,6 +8,9 @@
  * Copyright (C) 2026 jhonnaker1. GNU General Public License version 3 or later.
  */
 #include "apple3.cpp"
+#include <csignal>
+#include <sys/resource.h>
+#include <sys/stat.h>
 
 static int failures;
 
@@ -403,6 +406,107 @@ static void grafex(const char *pgm)
     a3_slot_set(4, "", nullptr, 0);
 }
 
+/* a blank 140K image with every sector's bytes = SEED + its number */
+static bool make_dsk(const char *path, int seed)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return false;
+    for (int s = 0; s < 560; s++)
+        for (int i = 0; i < 256; i++) fputc((seed + s) & 0xff, f);
+    return fclose(f) == 0;
+}
+
+/* Bits that pass the head in a second of reading or writing. */
+static uint64_t bits_a_second(A3Drive &d, bool writing)
+{
+    uint64_t now = 1000, n = 0;
+    d.set_enable(false, now);
+    d.set_enable(true, now);
+    d.read_position = d.head_position;
+    for (int i = 0; i < 1022727 / 7; i++) {
+        now += 7;
+        uint64_t bits = d.fast_forward(now, writing);
+        n += bits;
+        while (bits--) d.read_pulse();
+    }
+    return n;
+}
+
+static void disk_drives()
+{
+    const char *dsk = "units-disk.dsk", *woz = "units-disk.woz";
+    remove(woz);
+    make_dsk(dsk, 1);
+    static A3Drive d;
+    check(d.mount(dsk, false), "disk: a 140K image mounts");
+    uint64_t r = bits_a_second(d, false), w = bits_a_second(d, true);
+    printf("disk: %llu bits a second read, %llu written\n", (unsigned long long)r, (unsigned long long)w);
+    check(r >= 249995 && r <= 250005, "disk: read at 4 us a bit (250000 a second)");
+    check(w >= 255675 && w <= 255685, "disk: written at 4 cycles a bit");
+    d.bit_timing = 28;
+    r = bits_a_second(d, false);
+    check(r >= 285705 && r <= 285722, "disk: an image with 3.5 us bits is read at that");
+
+    /* a save that doesn't fit: not taken for saved, and nothing half
+       written left beside it; saved later, once there is room */
+    d.bit_timing = 32;
+    d.modified = true;
+    d.writes++;
+    struct rlimit old, small;
+    getrlimit(RLIMIT_FSIZE, &old);
+    small = old;
+    small.rlim_cur = 100000;
+    fflush(nullptr);
+    void (*was)(int) = signal(SIGXFSZ, SIG_IGN);
+    setrlimit(RLIMIT_FSIZE, &small);
+    bool saved = d.flush();
+    bool still = d.modified;
+    setrlimit(RLIMIT_FSIZE, &old);
+    signal(SIGXFSZ, was);
+    struct stat st;
+    check(!saved && still, "disk: a .dsk save on a full card isn't taken for saved");
+    check(stat(woz, &st) != 0, "disk: and leaves no part of a .woz");
+    d.writes++;
+    check(d.flush() && !d.modified, "disk: saved once there is room");
+    check(d.woz.save(woz) == 0, "disk: a .woz is saved");
+    fflush(nullptr);
+    signal(SIGXFSZ, SIG_IGN);
+    setrlimit(RLIMIT_FSIZE, &small);
+    int rc = d.woz.save(woz);
+    setrlimit(RLIMIT_FSIZE, &old);
+    signal(SIGXFSZ, was);
+    check(rc != 0, "disk: a .woz save on a full card isn't taken for saved");
+    d.unmount();
+    const char *fresh = "units-disk.woz.new";
+    check(stat(fresh, &st) != 0, "disk: and leaves nothing beside it");
+    check(d.mount(woz, false), "disk: and the .woz that was there is still whole");
+    d.unmount();
+    /* the power gone between taking the old file away and the rename */
+    rename(woz, fresh);
+    check(d.mount(woz, false) && stat(fresh, &st) != 0,
+          "disk: a .woz whose save was cut short at the end is found again");
+    d.unmount();
+    remove(woz);
+
+    /* write protect, read by the access that ends write mode (DOS 3.2's
+       INIT: LDA $C08D,X / LDA $C08E,X) */
+    for (int ro = 0; ro < 2; ro++) {
+        static A3Disk c;
+        c.reset();
+        c.drives[0].mount(dsk, ro != 0);
+        uint64_t t = 1000;
+        c.read(0x9, t);
+        c.read(0xf, t += 4);          /* write mode */
+        c.read(0xd, t += 1);
+        uint8_t v = c.read(0xe, t += 1);
+        check((v >> 7) == ro, ro ? "disk: write-protected, read straight from write mode"
+                                 : "disk: writable, read straight from write mode");
+        c.drives[0].modified = false;
+        c.drives[0].unmount();
+    }
+    remove(dsk);
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t rom[4096];
@@ -413,6 +517,7 @@ int main(int argc, char **argv)
     }
     fclose(f);
     a3_init(rom, 256);
+    disk_drives();
     clock_chip();
     t2_pulses();
     mid_frame();

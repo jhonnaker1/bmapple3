@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.3.0 – 2026-12-25
+
+With the fixes of 0.2.1 below. Most of these features come from BMTRS80
+0.2.0, BMAmiga, BMA800XL and BMC64.
+
+- Profiles: more than one Apple III on the card, each with its own memory,
+  cards, boot ROM, disks, serial port, joystick and monitor (F12, Profiles,
+  and the web UI)
+- Screen captures: Shift+F12 saves the Apple III's picture as a PNG file in
+  `screencaptures`; the web UI takes, shows and downloads them
+- The web UI puts a floppy disk in a drive, or takes it out, while the Apple
+  III runs, and shows what is in each drive
+- BMApple3 updates itself from a release zip, uploaded on the web UI's
+  Update page or copied to the card as `bmapple3-update.zip`. It asks first,
+  keeps the files you changed and backs up the ones it replaces (see
+  `docs/UPDATER.md`). To get from an earlier version to this one, copy its
+  files to the card by hand, `config.txt` and `video.txt` too
+- *Video*, *Mode* sets the display's mode: 720p, 1080p or composite video.
+  It is kept in the new `video.txt`, which `config.txt` includes
+- *Network*, *Sync Time Now* shows when the clock was set and sets it again
+- A disk image that can't be used no longer empties the drive: the disk that
+  was in it stays
+- A `.woz` is saved as a new file which then takes the old one's place: a
+  power cut or a full card during a save could lose the whole disk. The card
+  needs room for a second copy (about 250K) while it is saved
+- A `.dsk`, `.do` or `.po` is saved in one write instead of 35, so the Apple
+  III waits less for the card
+- The log has a `card:` line for every 10 seconds in which the card or a USB
+  stick was used: the reads and writes, the time they took and the Apple
+  III's lowest speed (from BMAtariST)
+
+Tested:
+
+- On a Pi 5 (8 GB), one session at 100% speed: starting with the Titan,
+  Mockingboard, SoftCard and CFFA cards and a SOS hard disk, 1080p HDMI,
+  Wi-Fi, changing floppies, a screen capture, and the diagnostics' disk test,
+  whose changes were saved to its `.dsk`
+- In the PC simulator (197 checks, all of them also with
+  `timing=documented`); the updater also with the real 0.1.0 and 0.2.0 zips
+- In the simulator or on a PC only: profiles, changing disks from the web UI,
+  the updater, *Video*, *Mode*, saving a `.woz`, and most of 0.2.1's fixes
+- Not tried: this version on a Pi 4, 3, 2 or Zero, and composite video
+
+## 0.2.1 – not released by itself
+
+These are part of 0.3.0. Fixes, many of them from BMTRS80 0.2.0, BMAdam and GSSquared.
+
+- Changing a Wi-Fi setting in the menu no longer spoils a Wi-Fi key of 64
+  hex digits (as `wpa_passphrase` writes it), or a password with a `"` in it
+- A save to a disk image that fails, on a full SD card say, is no longer
+  taken for done: the changes stay in memory and are saved with the
+  next write to the disk
+- WOZ and other disk images are read at the bit rate they give (4 µs a bit
+  as a rule); it was about 2% fast
+- The write-protect sensor can be read by the access that ends write mode,
+  as DOS 3.2's `INIT` does (as in MAME since acb5d3fc)
+- The picture keeps its shape on displays narrower than 16:10, such as
+  1280x1024 ones; it was squashed
+- Pi 4 and 5: three picture buffers instead of two, so a frame that is a
+  little late no longer takes the time of two
+- Pi 4: composite video (`enable_tvout`) uses the firmware's display driver
+- Pi Zero, 2 and 3: 128 MB of GPU memory, which the CRT effect needs at 1080p
+- Saved states show their dates in the menu; they were from 1970
+- USB sticks can be formatted with exFAT, as those over 32 GB are sold
+- Folders with many files are listed faster: directory sectors are cached
+- Fixes from Circle and circle-newlib (see `src/patches/README.md`): the
+  Ethernet of newer Pi 5 boards, keyboards and gamepads behind a USB hub on
+  the Pi Zero, 2 and 3, USB devices unplugged at the wrong moment, a timer
+  that could stop, HDMI sound after a late interrupt
+
+Tested: with 0.3.0, above.
+
 ## 0.2.0 – 2026-12-12
 
 - The 6522's shift register can be clocked by CB1, as in MAME (on the

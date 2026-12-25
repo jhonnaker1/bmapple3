@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <sys/stat.h>
 
 #include "util/woz_nibblizer_525.hpp"
 #include "a3state.h"
@@ -17,6 +18,10 @@ static constexpr uint64_t FP_SHIFT = 7;          /* 1/128 bit cell */
 static constexpr uint64_t FP_MUL = 128;
 static constexpr uint64_t PHASE_SETTLE = 520;    /* cycles, as GSSquared */
 static constexpr uint64_t MOTOR_OFF_DELAY = 1022727;  /* one second */
+/* Reading: 1/128 bit cells a cycle are READ_NUM / (READ_DEN * the image's
+   bit cell in 125 ns ticks); a cycle is 28 / 28636362 s. */
+static constexpr uint64_t READ_NUM = FP_MUL * 8000000 * 28;
+static constexpr uint64_t READ_DEN = 28636362;
 
 /* ------------------------------------------------------------------ drive */
 
@@ -78,6 +83,14 @@ bool A3Drive::mount(const std::string &path, bool read_only)
     media.filestub = slash == std::string::npos ? path : path.substr(slash + 1);
     media.write_protected = read_only;
 
+    /* a .woz whose save the power cut between taking the old file away and
+       giving the new one its name (Woz::save()) */
+    struct stat st;
+    std::string saved = path + ".new";
+    if (ends_with(path, ".woz") && stat(path.c_str(), &st) != 0
+        && stat(saved.c_str(), &st) == 0 && rename(saved.c_str(), path.c_str()) == 0)
+        fprintf(stderr, "BMApple3: %s recovered from %s\n", path.c_str(), saved.c_str());
+
     FILE *f = fopen(path.c_str(), "rb");
     if (!f) return false;
     fseek(f, 0, SEEK_END);
@@ -119,11 +132,10 @@ bool A3Drive::mount(const std::string &path, bool read_only)
     max_tracks = (int16_t)((hi + 1 > 140 ? hi + 1 : 140) - 1);
     if (track > max_tracks) track = max_tracks;
 
-    uint32_t timing = woz.image().info.optimal_bit_timing;
-    if (!timing) timing = 32;
-    advance_per_cycle = (FP_MUL * 32 / 4) / timing;   /* 4 cycles a bit cell at 32 */
+    bit_timing = woz.image().info.optimal_bit_timing;
+    if (!bit_timing) bit_timing = 32;
 
-    read_position = head_position = 0;
+    read_position = head_position = read_remainder = 0;
     cur_track = nullptr;
     update_track_ptr();
     mounted = true;
@@ -141,7 +153,7 @@ void A3Drive::unmount()
     mounted = false;
     modified = false;
     max_tracks = 139;
-    read_position = head_position = 0;
+    read_position = head_position = read_remainder = 0;
 }
 
 bool A3Drive::flush()
@@ -242,14 +254,27 @@ void A3Drive::update_track()
     if (track != cur) update_track_ptr();
 }
 
-uint64_t A3Drive::fast_forward(uint64_t now)
+/* Turns the disk to NOW, and returns how many bits have passed the head.
+   Reading, a bit cell is the image's own (4 us for 32 ticks of 125 ns, a
+   little more than 4 cycles); writing, the controller puts a bit down
+   every 4 cycles exactly. As GSSquared. */
+uint64_t A3Drive::fast_forward(uint64_t now, bool writing)
 {
     uint64_t elapsed = now - last_cycle;
     last_cycle = now;
     if (!enable) return 0;
 
     const uint64_t MAX_BITS = 32;
-    head_position += elapsed * advance_per_cycle;
+    if (writing) {
+        head_position += elapsed * (FP_MUL / 4);
+        read_remainder = 0;
+    } else {
+        if (elapsed > 500000000) elapsed = 500000000;   /* no overflow below */
+        const uint64_t den = READ_DEN * bit_timing;
+        const uint64_t scaled = elapsed * READ_NUM + read_remainder;
+        head_position += scaled / den;
+        read_remainder = scaled % den;
+    }
 
     if (!cur_track || !cur_track->bit_count) {
         uint64_t bits = (head_position >> FP_SHIFT) - (read_position >> FP_SHIFT);
@@ -385,7 +410,7 @@ void A3Disk::run_lss(uint64_t now)
         d.last_cycle = now;
         return;
     }
-    uint64_t bits = d.fast_forward(now);
+    uint64_t bits = d.fast_forward(now, q7);
     for (uint64_t i = 0; i < bits; i++) {
         if (!q7 && !q6) {
             uint8_t bit = d.read_pulse();
@@ -464,6 +489,11 @@ uint8_t A3Disk::read(int reg, uint64_t now)
     run_lss(now);
     decode(reg, now);
     if (reg & 1) return 0xff;
+    /* The sequencer runs once more between the switch and the 6502 reading
+       the register. It shows where C0EE both ends write mode and reads the
+       write-protect sense (DOS 3.2's INIT; MAME acb5d3fc). */
+    if (motor_on && q6 && !q7)
+        data_register = (uint8_t)((data_register >> 1) | (drives[cur].read_sense() << 7));
     return data_register;
 }
 
@@ -509,6 +539,7 @@ void A3Drive::state(StateFile &s)
     s.v(window_bits);
     s.v(phase_settle_at);
     if (s.loading) {
+        read_remainder = 0;
         if (track < 0) track = 0;
         if (track > max_tracks) track = max_tracks;
         cur_track = nullptr;

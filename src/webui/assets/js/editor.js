@@ -66,8 +66,8 @@ function hintFor(name) {
     "file can stop BMApple3 starting; the previous version is kept as " +
     name + ".bak.";
   if (MENU_WRITTEN.test(name)) {
-    text += " Saving from the emulator's menus before you reboot " +
-      "overwrites your edits.";
+    text += " Changing settings, disks or profiles before you reboot can " +
+      "overwrite your edits.";
   }
   return text;
 }

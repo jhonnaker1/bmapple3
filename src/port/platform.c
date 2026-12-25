@@ -9,7 +9,8 @@
  *
  * Settings, in bmapple3.cfg in the card's root: the memory (ram=), the
  * disks in the drives (disk1= to disk4=), the boot ROM's file (rom=) and
- * the family's video, sound, network and joystick settings.
+ * the family's video, sound, network and joystick settings. The machine's
+ * are the running profile's, if it isn't Main (profiles.c).
  *
  * This file is part of BMApple3, a bare metal Apple III emulator for the
  * Raspberry Pi. See LICENSE for licensing details.
@@ -27,6 +28,10 @@
 #include "a3core.h"
 #include "bmapple3.h"
 #include "osd.h"
+#include "profiles.h"
+#include "screen_capture.h"
+#include "webjob.h"
+#include "../update/update.h"
 
 /* ---- Settings ---------------------------------------------------------------- */
 
@@ -45,7 +50,7 @@ void bmapple3_card_path(char *path, unsigned size, const char *dir, const char *
 
 int bmapple3_setting_on(const char *name, int default_value)
 {
-	const char *value = host_option(name, NULL);
+	const char *value = bmapple3_option(name, NULL);
 	if (value == NULL || *value == '\0')
 		return default_value;
 	return strcmp(value, "1") == 0 || strcmp(value, "on") == 0
@@ -54,7 +59,7 @@ int bmapple3_setting_on(const char *name, int default_value)
 
 void bmapple3_save_setting(const char *name, const char *value)
 {
-	if (!host_option_set(name, value) || !host_options_save())
+	if (!bmapple3_option_save(name, value))
 		printf("BMApple3: cannot save %s= in bmapple3.cfg\n", name);
 }
 
@@ -66,6 +71,7 @@ void bmapple3_save_setting(const char *name, const char *value)
 static uint16_t *fb_pixels;
 static int fb_pitch_px;
 static int osd_view;
+static int updating;            /* the updater's screen (src/update/) */
 
 static double refresh_rate = 60.0;
 static double machine_rate;     /* the rate the mode was set for */
@@ -80,6 +86,10 @@ static void apply_view(void)
 {
 	int w, h;
 	double aspect;
+	if (updating) {
+		host_video_set_view(0, 0, 640, 480, 640.0 / 480.0);
+		return;
+	}
 	if (osd_view) {
 		host_video_set_view(0, 0, 640, 460, 640.0 / 460.0);
 		return;
@@ -163,12 +173,18 @@ void bmapple3_display_mode_changed(void)
 
 static int have_rom;
 static uint8_t rom[4096];
+
+int bmapple3_have_rom(void)
+{
+	return have_rom;
+}
+
 static char disk_paths[BMAPPLE3_DRIVES][300];
 static int pace_restart;   /* (below) */
 
 int bmapple3_ram(void)
 {
-	int kb = host_option_int("ram", 256);
+	int kb = bmapple3_option_int("ram", 256);
 	return kb == 128 || kb == 512 ? kb : 256;
 }
 
@@ -184,7 +200,7 @@ const char *bmapple3_machine_text(void)
    (the default): as MAME times it */
 static int documented_timing(void)
 {
-	return strcmp(host_option("timing", "mame"), "documented") == 0;
+	return strcmp(bmapple3_option("timing", "mame"), "documented") == 0;
 }
 
 static void power_on(void)
@@ -277,8 +293,13 @@ int bmapple3_set_disk(int drive, const char *path)
 	if (a3_mount(drive, path, bmapple3_write_protect()) != 0) {
 		printf("BMApple3: cannot use %s\n", path);
 		a3_eject(drive);
-		disk_paths[drive][0] = '\0';
-		save_disk_setting(drive);
+		/* the disk that was there goes back in */
+		if (disk_paths[drive][0]
+		    && a3_mount(drive, disk_paths[drive], bmapple3_write_protect()) != 0) {
+			a3_eject(drive);
+			disk_paths[drive][0] = '\0';
+			save_disk_setting(drive);
+		}
 		return -1;
 	}
 	snprintf(disk_paths[drive], sizeof disk_paths[drive], "%s", path);
@@ -318,18 +339,21 @@ const char *bmapple3_card_title(int card)
 	return card >= 0 && card < BMAPPLE3_CARDS ? card_titles(card) : "";
 }
 
+int bmapple3_card_named(const char *name)
+{
+	int c;
+	for (c = 1; c < BMAPPLE3_CARDS; c++)
+		if (strcmp(name, card_names(c)) == 0)
+			return c;
+	return 0;
+}
+
 /* The card in slot SLOT (1-4) by the settings (slot1= to slot4=). */
 int bmapple3_slot_card(int slot)
 {
 	char name[8];
-	const char *value;
-	int c;
 	snprintf(name, sizeof name, "slot%d", slot);
-	value = host_option(name, "");
-	for (c = 1; c < BMAPPLE3_CARDS; c++)
-		if (strcmp(value, card_names(c)) == 0)
-			return c;
-	return 0;
+	return bmapple3_card_named(bmapple3_option(name, ""));
 }
 
 static int load_card_rom(const char *file, uint8_t *rom, int size)
@@ -384,7 +408,7 @@ static void install_cards(void)
 		char name[8];
 		const char *path;
 		snprintf(name, sizeof name, "hd%d", u + 1);
-		path = host_option(name, "");
+		path = bmapple3_option(name, "");
 		hd_paths[u][0] = '\0';
 		if (!path[0] || !have_hd)
 			continue;
@@ -575,7 +599,7 @@ static void restore_disks(void)
 		char name[8];
 		const char *path;
 		snprintf(name, sizeof name, "disk%d", d + 1);
-		path = host_option(name, "");
+		path = bmapple3_option(name, "");
 		if (path[0] && a3_mount(d, path, bmapple3_write_protect()) == 0) {
 			snprintf(disk_paths[d], sizeof disk_paths[d], "%s", path);
 			printf("BMApple3: %s in drive .D%d\n", path, d + 1);
@@ -683,11 +707,10 @@ static int is_disk_image(const char *path)
    the Apple III starts from it. */
 static void autostart(const char *path)
 {
-	static char usb_path[620];
-	if (path[0] != '/' && strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
-		snprintf(usb_path, sizeof usb_path, "/%s", path);
-		path = usb_path;
-	}
+	static char buf[620];
+	/* A file on a USB stick goes in as the card's folder for the stick
+	   ("/USB:/x.dsk", fswrap.c), as the menu has it. */
+	path = bmapple3_menu_path(path, buf, sizeof buf);
 	printf("Web UI: starting %s\n", path);
 	if (has_ext(path, ".a3s")) {
 		if (bmapple3_load_state_file(path) != 0)
@@ -736,7 +759,8 @@ void emu_autostart_interrupt(const char *path)
 
 int bmapple3_pending_requests(void)
 {
-	return request_power >= 0 || request_coldstart || request_autostart;
+	return request_power >= 0 || request_coldstart || request_autostart
+	       || bmapple3_job_pending();
 }
 
 static void power(int off)
@@ -763,6 +787,7 @@ static void handle_requests(void)
 		if (have_rom)
 			bmapple3_reset(TRUE);
 	}
+	bmapple3_do_jobs(JOBS_RUNNING);
 	if (request_power >= 0) {
 		int off = request_power;
 		request_power = -1;
@@ -770,17 +795,34 @@ static void handle_requests(void)
 	}
 }
 
+/* The updater takes the screen, or gives it back. */
+void bmapple3_updating(int on)
+{
+	updating = on;
+	clear_framebuffer();
+	apply_view();
+}
+
 static double last_sync_time;
 
 void bmapple3_idle(void)
 {
 	double now = host_time();
+	if (updating) {
+		bmapple3_refuse_captures();
+		bmapple3_do_jobs(JOBS_UPDATING);
+		if (request_power >= 0)
+			power(request_power);
+		return;
+	}
 	bmapple3_feed_silence();
 	if (now - last_sync_time >= 1.0) {
 		last_sync_time = now;
 		sync_files(FALSE);
 		bmapple3_check_usb_sticks();
 	}
+	bmapple3_refuse_captures();
+	bmapple3_do_jobs(JOBS_MENU);
 	if (request_power >= 0)
 		handle_requests();
 }
@@ -835,6 +877,47 @@ static void show(void)
 	host_video_present(FALSE);
 }
 
+/* The SD card and USB sticks, every 10 s in which they were read or written
+   (circle_fatfs_sectorcache_patch.diff; not in the PC simulator). The Apple III
+   waits for each read and write, and a small write takes a card about as
+   long as a much bigger one, so those of one sector are counted. The log's
+   own few writes don't make a line by themselves, or it would never stop.
+   From BMAtariST. */
+#ifndef BMAPPLE3_HOST_LIBC
+void fatfs_disk_stats(unsigned long long stats[9]);
+
+static void report_card(double now)
+{
+	static unsigned long long last[9];
+	static double since;
+	static int slowest_second = 1000;
+	unsigned long long total[9], d[9];
+	int i;
+	if (speed_percent > 0 && speed_percent < slowest_second)
+		slowest_second = speed_percent;
+	if (now - since < 10.0)
+		return;
+	fatfs_disk_stats(total);
+	for (i = 0; i < 9; i++) {
+		d[i] = total[i] - last[i];
+		last[i] = total[i];
+	}
+	if (d[2] != 0 || d[4] > 10)
+		printf("card: %llu reads (%llu cached), %llu KB in %.2f s; "
+		       "%llu writes (%llu of one sector), %llu KB in %.2f s, slowest %.0f ms; "
+		       "Apple III at %d%% or more\n",
+		       d[0], d[1], d[2] / 2, d[3] / 1e6,
+		       d[4], d[5], d[6] / 2, d[7] / 1e6, total[8] / 1e3, slowest_second);
+	since = now;
+	slowest_second = 1000;
+}
+#else
+static void report_card(double now)
+{
+	(void) now;
+}
+#endif
+
 static void once_a_second(void)
 {
 	double now = host_time();
@@ -855,6 +938,7 @@ static void once_a_second(void)
 	us_at_second = a3_time_us();
 	match_display_rate();
 	sync_files(FALSE);
+	report_card(now);
 	bmapple3_check_usb_sticks();
 	show_network_address();
 }
@@ -918,12 +1002,17 @@ void bmapple3_main(void)
 			host_sleep_us(1000000);
 	}
 	fb_pitch_px = pitch / 2;
+	bmapple3_profiles_start();
 	clear_framebuffer();
 	bmapple3_screen_init(fb_pixels, fb_pitch_px);
 	apply_view();
 	host_display_match_rate(60.0);
 	measure_refresh_rate();
 	machine_rate = 60.0;
+
+	/* An update waiting on the card shows its screen before the Apple III
+	   starts, and reboots if it is installed (src/update/). */
+	update_run_if_pending();
 
 	bmapple3_sound_open();
 
@@ -938,12 +1027,14 @@ void bmapple3_main(void)
 	while (!have_rom) {
 		no_rom();
 		open_menu();
+		/* what the menu closed for; most of it needs the ROM */
+		handle_requests();
 		have_rom = bmapple3_load_rom(rom) == 0;
 	}
 	a3_init(rom, bmapple3_ram());
 	restore_disks();
 	/* a hard disk set and no card for it: the CFFA card in slot 1 */
-	if (bmapple3_cffa_slot() == 0 && (host_option("hd1", "")[0] || host_option("hd2", "")[0]))
+	if (bmapple3_cffa_slot() == 0 && (bmapple3_option("hd1", "")[0] || bmapple3_option("hd2", "")[0]))
 		bmapple3_save_setting("slot1", "cffa2");
 	install_cards();
 	a3_set_documented_timing(documented_timing());
@@ -952,6 +1043,8 @@ void bmapple3_main(void)
 	a3_power_on();
 	apply_view();
 	printf("BMApple3: %s\n", bmapple3_machine_text());
+	if (bmapple3_profiles_message()[0] != '\0')
+		osd_notify(bmapple3_profiles_message());
 
 	last_second = host_time();
 	us_at_second = a3_time_us();
@@ -966,6 +1059,8 @@ void bmapple3_main(void)
 			bmapple3_serial_frame();
 		}
 		show();
+		if (bmapple3_do_captures())
+			pace_restart = TRUE;
 		once_a_second();
 		handle_requests();
 		host_yield();

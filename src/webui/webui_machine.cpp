@@ -34,6 +34,8 @@
 
 // The machine running (src/port/platform.c).
 extern "C" const char *bmapple3_machine_text(void);
+// What goes in its drives (src/port/media.c).
+extern "C" const char *const bmapple3_floppy_exts[];
 
 namespace {
 
@@ -75,20 +77,30 @@ boolean WebUiMachineCanRun(const char *ext) {
   return FALSE;
 }
 
-int WebUiMachineCapsJson(char *out, unsigned size) {
-  char run[128];
+// The names of TYPES as a JSON list's contents.
+static boolean TypesJson(const char *const *types, char *out, unsigned size) {
   unsigned used = 0;
-  for (const char *const *type = kMachine.run_types; *type != 0; type++) {
-    int n = snprintf(run + used, sizeof(run) - used, "%s\"%s\"",
-                     used == 0 ? "" : ",", *type);
-    if (n < 0 || (unsigned) n >= sizeof(run) - used) return -1;
+  out[0] = '\0';
+  for (; *types != 0; types++) {
+    int n = snprintf(out + used, size - used, "%s\"%s\"",
+                     used == 0 ? "" : ",", *types);
+    if (n < 0 || (unsigned) n >= size - used) return FALSE;
     used += (unsigned) n;
   }
-  run[used] = '\0';
+  return TRUE;
+}
+
+int WebUiMachineCapsJson(char *out, unsigned size) {
+  char run[128], floppy[64];
+  if (!TypesJson(kMachine.run_types, run, sizeof(run)) ||
+      !TypesJson(bmapple3_floppy_exts, floppy, sizeof(floppy))) {
+    return -1;
+  }
 
   int length = snprintf(out, size,
-                        "{\"settings\":\"%s\",\"run\":[%s]}",
-                        kMachine.settings, run);
+                        "{\"settings\":\"%s\",\"run\":[%s],"
+                        "\"disk\":{\"floppy\":[%s]}}",
+                        kMachine.settings, run, floppy);
   if (length < 0 || (unsigned) length >= size) return -1;
   return length;
 }

@@ -5,7 +5,8 @@
 | Document | What it covers |
 |---|---|
 | [INSTALLATION.md](INSTALLATION.md) | What you need, preparing the SD card, first start |
-| [USER_GUIDE.md](USER_GUIDE.md) | The ROMs, disks and hard disks, the slots and their cards, the serial port, the menu, the keyboard, the joystick, the display, networking and the web UI, all `cmdline.txt` options, logging, how close it is to a real Apple III, troubleshooting |
+| [USER_GUIDE.md](USER_GUIDE.md) | The ROMs, disks and hard disks, the slots and their cards, the serial port, screen captures, profiles, the menu, the keyboard, the joystick, the display, networking and the web UI, all `cmdline.txt` options, logging, how close it is to a real Apple III, troubleshooting |
+| [UPDATER.md](UPDATER.md) | The BMApple3 Updater: installing a release from its zip, on the Pi |
 | [ROMS.txt](ROMS.txt) | The Apple III's boot ROM and the cards' ROMs: which files, from which MAME sets (`roms/README.txt` on the card) |
 | [PI4.md](PI4.md) | The Raspberry Pi 4 B and Pi 400 |
 | [PI5.md](PI5.md) | The Raspberry Pi 5, Pi 500 and Pi 500+ |

@@ -415,13 +415,13 @@ int Woz_Nibblizer_525::write_disk_image_po_do(const media_descriptor *media, con
         std::cerr << "Could not open " << media->filename << " for writing" << std::endl;
         return false;
     }
-    fseek(out_fp, media->data_offset, SEEK_SET);
-    for (int t = 0; t < TRACKS_PER_DISK; t++) {
-        fwrite(disk_image->sectors[t], sizeof(sector_t), SECTORS_PER_TRACK, out_fp);
-    }
+    // BMApple3: the results are checked, as GSSquared has since (5cfc3f93)
+    bool ok = fseek(out_fp, media->data_offset, SEEK_SET) == 0;
+    // BMApple3: in one write, not one a track: each is a wait for an SD card
+    ok = ok && fwrite(disk_image->sectors, 1, sizeof disk_image->sectors, out_fp)
+                   == sizeof disk_image->sectors;
 
-    fclose(out_fp);
-    return true;
+    return fclose(out_fp) == 0 && ok;
 }
 
 

@@ -72,10 +72,16 @@ range and asks for the password. See
 
 ## Upgrading
 
-Copy the new release's files over the old ones, except for files you have
+A BMApple3 with the updater (0.3.0 or later) installs a release zip itself,
+from the web UI's Update page or copied to the card as
+`bmapple3-update.zip`. It asks before it replaces anything, keeps the files
+you changed and backs up the rest: see [UPDATER.md](UPDATER.md).
+
+By hand, or from 0.2.0 or earlier: copy the new release's files over the
+old ones, except for files you have
 changed: `config.txt` and `cmdline.txt` if you edited them. Your settings
-(`bmapple3.cfg`, `wpa_supplicant.conf`), your ROMs and disk images are not
-in the release zip and stay as they are.
+(`bmapple3.cfg`, `wpa_supplicant.conf`), your profiles, ROMs, disk images
+and saved states are not in the release zip and stay as they are.
 
 With networking on, a new kernel (`kernel_2712.img` for a Pi 5, 500 or
 500+, `kernel8-rpi4.img` for a Pi 4 or 400, `kernel8-32.img` for a Pi 3 or

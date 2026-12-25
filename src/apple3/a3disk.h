@@ -38,7 +38,8 @@ public:
     uint64_t last_cycle = 0;
     uint64_t read_position = 0;  /* 1/128 bit cell */
     uint64_t head_position = 0;
-    uint64_t advance_per_cycle = 32;
+    uint32_t bit_timing = 32;       /* the image's bit cell, in 125 ns ticks */
+    uint64_t read_remainder = 0;    /* of head_position, see fast_forward() */
     uint64_t random_bits = 0x5FCB9E767DC3523AULL;
     uint32_t window_bits = 0;
     uint64_t phase_settle_at = 0;   /* 0 = nothing pending */
@@ -49,7 +50,7 @@ public:
     void set_enable(bool on, uint64_t now);
     void set_phases(uint8_t p, uint64_t now);
     void settle(uint64_t now);
-    uint64_t fast_forward(uint64_t now);
+    uint64_t fast_forward(uint64_t now, bool writing);
     uint8_t read_pulse();
     void write_pulse(uint8_t bit);
     uint8_t read_sense() const;

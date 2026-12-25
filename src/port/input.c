@@ -27,6 +27,8 @@
 #include "../host.h"
 #include "a3core.h"
 #include "bmapple3.h"
+#include "profiles.h"
+#include "screen_capture.h"
 
 static const char *const source_names[JOY_SOURCES] = {
 	"None", "USB Gamepad 1", "USB Gamepad 2", "GPIO Joystick 1", "GPIO Joystick 2"
@@ -45,7 +47,7 @@ const char *bmapple3_joystick_source_name(int s)
 int bmapple3_joystick_source(void)
 {
 	if (source < 0) {
-		const char *value = host_option("joystick", "pad1");
+		const char *value = bmapple3_option("joystick", "pad1");
 		int s;
 		source = JOY_PAD1;
 		for (s = 0; s < JOY_SOURCES; s++)
@@ -140,7 +142,9 @@ static void keyboard(void)
 			continue;
 		}
 		if (usage == KEY_MENU) {
-			if (pressed)
+			if (pressed && (host_key_modifiers() & 0x22))   /* a Shift key */
+				bmapple3_capture_key();
+			else if (pressed)
 				menu_requested = TRUE;
 			continue;
 		}

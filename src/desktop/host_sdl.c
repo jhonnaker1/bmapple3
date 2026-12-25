@@ -936,9 +936,21 @@ int host_display_match_rate(double fps)
 	return 0;
 }
 
-int host_display_resolution_choice(void)
+int host_display_caps(void)
 {
 	return 0;
+}
+
+/* The computer keeps its own clock. */
+enum host_clock_state host_clock_status(int *minute, unsigned *retry)
+{
+	*minute = -1;
+	*retry = 0;
+	return HOST_CLOCK_OFF;
+}
+
+void host_clock_sync(void)
+{
 }
 
 /* ---- Log -------------------------------------------------------------------- */

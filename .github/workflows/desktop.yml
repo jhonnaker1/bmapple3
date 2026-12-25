@@ -17,6 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Fetch zlib
+        shell: bash
+        run: git submodule update --init third_party/zlib
+
       - name: Build (Apple silicon and Intel)
         run: |
           cmake -S src/desktop -B build-desktop -DCMAKE_BUILD_TYPE=Release \
@@ -50,6 +54,10 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Fetch zlib
+        shell: bash
+        run: git submodule update --init third_party/zlib
 
       - uses: msys2/setup-msys2@v2
         with:
@@ -92,6 +100,10 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
+
+      - name: Fetch zlib
+        shell: bash
+        run: git submodule update --init third_party/zlib
 
       # SDL3's build needs the headers of what it can use; at run time it
       # loads whichever of them the computer has.

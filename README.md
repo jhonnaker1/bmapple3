@@ -43,15 +43,18 @@ it available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
   Titan /// Plus II, Microsoft's SoftCard ///, the Mockingboard, the Apple II
   Mouse Card and the Grafex-32 graphics card (F10)
 - Saved states: ten slots in the menu
+- Profiles: several Apple IIIs, each with its own memory, cards and disks
+- Screen captures (Shift+F12), as PNG files on the card
 - The serial port: to a file, to a TCP server, or waiting for one (ADTPro)
-- Disks on the SD card or on up to three USB sticks
+- Disks on the SD card or on up to three USB sticks (FAT32 or exFAT)
 - USB keyboards, with ALPHA LOCK and the two Apple keys; USB gamepads or
   joysticks wired to the GPIO header as the Apple III's joystick
 - No shutdown needed: just switch it off
 - A menu (F12): disks, hard disks, saved states, slots, memory, the serial port, the
   joystick, the monitor's colour, video, sound and network
 - Optional Ethernet or Wi-Fi with BMC64's web UI: manage the SD card from a
-  browser and start disks
+  browser, start disks, and change disks while the Apple III runs
+- Updates itself from a release zip, keeping your files
 
 ## The Apple III's ROMs
 
@@ -73,8 +76,8 @@ Every Pi the family runs on: the **Raspberry Pi 5, Pi 500 and Pi 500+**
 (`kernel_2712.img`, 64-bit), the **Raspberry Pi 4 Model B and Pi 400**
 (`kernel8-rpi4.img`, 64-bit), the **Raspberry Pi 3 Model B, B+ and A+ and
 the Pi Zero 2 W** (`kernel8-32.img`), the **Pi 2 Model B** (`kernel7.img`)
-and the **Pi Zero and Zero W** (`kernel.img`). It has been run on a Pi 5,
-at full speed; the other boards haven't been tried yet. The menu shows the
+and the **Pi Zero and Zero W** (`kernel.img`). It has been run on a Pi 5
+and (0.2.0) a Pi 4, at full speed; the other boards haven't been tried yet. The menu shows the
 speed, as a percentage of the real machine's. On the Pi 4 and 5 the
 display runs at 60 Hz, and the CRT effect and smooth scaling are drawn by
 the 3D GPU. See [docs/PI4.md](docs/PI4.md) and [docs/PI5.md](docs/PI5.md).
@@ -94,7 +97,7 @@ the 3D GPU. See [docs/PI4.md](docs/PI4.md) and [docs/PI5.md](docs/PI5.md).
 
 | Key            | On the Apple III                                        |
 |----------------|---------------------------------------------------------|
-| F12            | BMApple3's menu                                         |
+| F12            | BMApple3's menu (Shift+F12 saves a screen capture)      |
 | F11            | RESET; Ctrl+F11 is CTRL-RESET                           |
 | Caps Lock      | ALPHA LOCK (a locking key, on to start with)            |
 | Left Alt       | Open Apple                                              |
@@ -157,9 +160,14 @@ src/port/audio.c           The sound output
 src/port/input.c           Keyboard, gamepads and GPIO joysticks into the Apple III
 src/port/serial.c          The serial port: a file, TCP
 src/port/menu.c, osd.c     The menu
+src/port/profiles.c, media.c  Profiles; the drives and what is in them
+src/port/screen_capture.c  Screen captures
+src/port/videomode.c       The display's mode (video.txt)
+src/update/                The updater, from BMC64
 src/port/usbsticks.c       USB sticks in the menu's file browser (with fswrap.c)
 third_party/gssquared      GSSquared's 6502 and floppy disk code (vendored)
 third_party/z80            superzazu's Z80 emulator, for the Applicard (vendored)
+third_party/zlib           zlib (submodule)
 third_party/circle-stdlib  Circle and newlib (submodule)
 src/av/, src/v3d/, src/kms Shared Pi 4/5 video, GPU and display drivers
 tools/hostsim              Runs the emulator port on a PC for testing

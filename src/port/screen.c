@@ -21,6 +21,7 @@
 #include "../host.h"
 #include "a3core.h"
 #include "bmapple3.h"
+#include "profiles.h"
 
 static const char *const palette_names[BMAPPLE3_PALETTES] = {
 	"Colour (RGB Monitor)", "Green Screen", "Amber Screen", "White Screen"
@@ -40,7 +41,7 @@ static int colours_for = -1;
 int bmapple3_palette(void)
 {
 	if (palette < 0) {
-		palette = host_option_int("palette", 0);
+		palette = bmapple3_option_int("palette", 0);
 		if (palette < 0 || palette >= BMAPPLE3_PALETTES)
 			palette = 0;
 	}

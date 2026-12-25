@@ -69,6 +69,17 @@ int bmapple3_usb_path(const char *path, char *out, size_t size)
 	return -1;
 }
 
+const char *bmapple3_menu_path(const char *path, char *buf, size_t size)
+{
+	if (strncasecmp(path, "SD:/", 4) == 0)
+		return path + 3;
+	if (strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
+		snprintf(buf, size, "/%s", path);
+		return buf;
+	}
+	return path;
+}
+
 int bmapple3_usb_stick_of(const char *path)
 {
 	char real[1024];
@@ -111,7 +122,7 @@ const char *bmapple3_usb_folder(int i)
 
 /* Takes the disks loaded from stick N out of their drives. Disk writes go
    to the image when the drive stops; the stick is gone now, so what is
-   left can't be. bmapple3.t8c still names them if it was saved. */
+   left can't be. The settings still name them. */
 static void eject_stick(int n)
 {
 	int ejected = 0;

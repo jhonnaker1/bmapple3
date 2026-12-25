@@ -24,6 +24,10 @@ The menu's font ([`src/port/font_trs.h`](../src/port/font_trs.h), made by [`tool
 
 Apple's boot ROM and the cards' ROMs are not included: the user supplies them (see [ROMS.txt](ROMS.txt)). BMApple3 reads them under the names in MAME's ROM sets (`apple3`, `a2cffa02`, `a2thunpl`, `a2aplcrd`, `a2focdrv`, `cmsscsi`, `softcard3`, `a2mouse`). SOS and Apple III software are not included either. The PC tests fetch disks from the [Asimov archive](https://mirrors.apple2.org.za/ftp.apple.asimov.net/images/apple3/) and [apple3.org](https://www.apple3.org/) into a cache, to run them; none is in the repository or on the SD card.
 
+## zlib
+
+BMApple3 uses [zlib](https://zlib.net) 1.3.1 by Jean-loup Gailly and Mark Adler, unmodified, for its screen captures (PNG files) and the release zips its updater reads, under the zlib licence. The `third_party/zlib` submodule is [its repository](https://github.com/madler/zlib) at that release; its notice is in [`sdcard/licenses/zlib.txt`](../sdcard/licenses/zlib.txt).
+
 ## BMTRS80
 
 BMApple3 is based on [BMTRS80](https://github.com/jhonnaker1/bmtrs80), the bare metal TRS-80 emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network, web UI, menu and test harness code is used here.
@@ -47,6 +51,10 @@ BMApple2 is based on [BMCoco](https://github.com/jhonnaker1/bmcoco), the bare me
 ## BMA800XL
 
 BMCoco is a fork of [BMA800XL](https://github.com/aminch/bma800xl), the bare metal Atari 800XL emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network and web UI code is used here, including its Raspberry Pi 4 and Pi 5 display, sound and GPU drivers, merged up to BMA800XL 1.4.7 (through BMAtariST).
+
+## BMAmiga
+
+BMApple3's screen captures, profiles, updater, video mode menu and the web UI's pages for them are adapted from [BMAmiga](https://github.com/jhonnaker1/bmamiga), the bare metal Amiga emulator for the Raspberry Pi, and [BMA800XL](https://github.com/aminch/bma800xl) (the updater from [BMC64](https://github.com/randyrossi/bmc64)), under the GNU General Public License version 3.
 
 ## circle-stdlib
 

@@ -302,6 +302,307 @@ run menu "disk1=./disks/busbasic123.dsk" '600 key 0x45 1\n601 key 0x45 0\n660 sh
 colour menu menu $GREEN 500 "F12 opens the menu"
 check_text menu "BLOCKS FREE: 1 " "and SOS carries on after it"
 
+# Wi-Fi settings changed in the menu keep the Wi-Fi key: Network (ten
+# down), Wi-Fi Country (four down): GB. wifi NAME PSK MESSAGE
+wifi() {
+    local s="" f n
+    tap() { s+="$1 key $2 1\n$(($1 + 1)) key $2 0\n"; }
+    mkdir -p "$OUT/$1/roms" && cp "$ROM" "$OUT/$1/roms/"
+    printf 'country=US\n\nnetwork={\n\tssid="Home"\n\tpsk=%s\n\tkey_mgmt=WPA-PSK\n}\n' "$2" > "$OUT/$1/wpa_supplicant.conf"
+    tap 100 0x45
+    f=110; for n in 1 2 3 4 5 6 7 8 9 10; do tap $f 0x51; f=$((f + 5)); done
+    tap 162 0x28
+    f=170; for n in 1 2 3 4; do tap $f 0x51; f=$((f + 5)); done
+    tap 195 0x28; tap 200 0x2a; tap 205 0x2a
+    run "$1" "" "${s}210 type GB\n230 key 0x28 1\n231 key 0x28 0\n260 quit\n"
+    check_cfg "$1" wpa_supplicant.conf "^country=GB" "Wi-Fi: the country changed in the menu"
+    if grep -qF "psk=$2" "$OUT/$1/wpa_supplicant.conf"; then
+        pass "$1: $3"
+    else
+        fail "$1" "the Wi-Fi key was spoiled (see out/$1/wpa_supplicant.conf)"
+    fi
+}
+# As wpa_passphrase writes it, not in quotes.
+wifi wifikey 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "a key of 64 hex digits kept"
+wifi wifiquote '"pass"word1"' "a password with a quote in it kept"
+
+# ---- Menus, captures, the web UI's disks, profiles, the video mode, the clock
+
+F12=0x45 ENTER=0x28 ESC=0x29 DOWN=0x51 UP=0x52
+# key USAGE FRAME: a key pressed for two frames
+key() { printf '%d key %s 1\\n%d key %s 0\\n' "$2" "$1" $(($2 + 2)) "$1"; }
+# downs N FRAME: N presses of Down from FRAME, four frames apart
+downs() {
+    local i
+    for ((i = 0; i < $1; i++)); do key $DOWN $(($2 + i * 4)); done
+}
+same() {
+    if [ -f "$OUT/$1/$2.ppm" ] && cmp -s "$OUT/$1/$2.ppm" "$OUT/$1/$3.ppm"; then
+        pass "$1: $2 and $3 are the same"
+    else
+        fail "$1" "$2 and $3 differ"
+    fi
+}
+differ() {
+    if [ -f "$OUT/$1/$2.ppm" ] && [ -f "$OUT/$1/$3.ppm" ] && ! cmp -s "$OUT/$1/$2.ppm" "$OUT/$1/$3.ppm"; then
+        pass "$1: $2 and $3 differ"
+    else
+        fail "$1" "$2 and $3 should differ"
+    fi
+}
+# not_in_file NAME FILE REGEX MESSAGE: the opposite of check_cfg
+not_in_file() {
+    if grep -Eq "$3" "$OUT/$1/$2" 2>/dev/null; then
+        fail "$1" "$4 (it is in out/$1/$2)"
+    else
+        pass "$1: $4"
+    fi
+}
+check_nolog() { check_no_log "$@"; }
+# job FRAME JOB...: a web UI request, and its answer ten frames later
+job() { printf '%d job %s\\n%d job-result\\n' "$1" "$2" $(($1 + 10)); }
+
+# Screen captures: Shift+F12, and the web UI's button.
+# is_capture NAME CAPTURE SHOT...: the PNG in screencaptures/ is the picture of
+# one of the screenshots (which have 5, 6 and 5 bits of each colour)
+is_capture() {
+    local name=$1 capture=$2 shot shots=()
+    shift 2
+    for shot in "$@"; do shots+=("$OUT/$name/$shot.ppm"); done
+    set -- "$name" "$capture"
+    if python3 - "$OUT/$1/screencaptures/$2.png" "${shots[@]}" <<'PY'
+import struct, sys, zlib
+def png(path):
+    d = open(path, 'rb').read()
+    assert d[:8] == b'\x89PNG\r\n\x1a\n'
+    at, chunks = 8, {}
+    while at < len(d):
+        n, kind = struct.unpack('>I4s', d[at:at + 8])
+        body = d[at + 8:at + 8 + n]
+        assert struct.unpack('>I', d[at + 8 + n:at + 12 + n])[0] == zlib.crc32(kind + body)
+        chunks[kind] = body
+        at += 12 + n
+    assert kind == b'IEND'
+    w, h, bits, mode = struct.unpack('>IIBB', chunks[b'IHDR'][:10])
+    raw, size = zlib.decompress(chunks[b'IDAT']), {2: 3, 3: 1}[mode]
+    assert bits == 8 and len(raw) == h * (w * size + 1)
+    out = b''
+    for y in range(h):
+        line = raw[y * (w * size + 1):(y + 1) * (w * size + 1)]
+        assert line[0] == 0
+        out += line[1:]
+    if mode == 3:
+        pal = chunks[b'PLTE']
+        out = b''.join(pal[i * 3:i * 3 + 3] for i in out)
+    return w, h, out
+w, h, picture = png(sys.argv[1])
+masks = (0xf8, 0xfc, 0xf8)
+def is_shot(path):
+    _, size, _, frame = open(path, 'rb').read().split(b'\n', 3)
+    top = w * (h * 9 // 10) * 3  # without the last lines, where messages are
+    return size == b'%d %d' % (w, h) and len(frame) == len(picture) and all(
+        (a ^ b) & masks[i % 3] == 0
+        for i, (a, b) in enumerate(zip(picture[:top], frame[:top])))
+assert any(is_shot(path) for path in sys.argv[2:])
+PY
+    then
+        pass "$1: $2.png is the Apple III's picture"
+    else
+        fail "$1" "$2.png isn't the Apple III's picture"
+    fi
+}
+
+card capture
+mkdir -p "$OUT/capture/screencaptures"
+echo other > "$OUT/capture/screencaptures/000007-other.png"
+run capture "disk_activity=0" "300 key 0xe1 1\n302 key $F12 1\n302 shot a.ppm\n303 shot b.ppm\n304 shot c.ppm\n304 key $F12 0\n306 key 0xe1 0\n400 capture\n400 capture-result\n400 capture\n420 capture-result\n$(key $F12 430)450 shot menu.ppm\n451 capture\n460 capture-result\n$(key $ESC 470)500 quit\n"
+check_log capture "screencaptures/000008-apple3-256k\.png" "Shift+F12: numbered after the highest there"
+check_log capture "capture result: pending" "the web UI waits for the file"
+check_log capture "capture: busy" "one web UI request at a time"
+check_log capture "capture result: saved 000009-apple3-256k\.png" "the web UI gets the name"
+check_log capture "capture result: failed" "none while the menu is open"
+is_capture capture 000008-apple3-256k a b c
+if [ "$(cat "$OUT/capture/screencaptures/000007-other.png")" = other ]; then
+    pass "capture: files there are left alone"
+else
+    fail capture "a file there was overwritten"
+fi
+card capturefail
+touch "$OUT/capturefail/screencaptures"
+run capturefail "" '200 capture\n200 capture-result timeout\n210 capture\n230 capture-result\n240 quit\n'
+check_log capturefail "capture result: timed out" "the web UI can give up"
+check_log capturefail "capture result: failed" "and hears of a failure"
+
+# Disks changed from the web UI as the Apple III runs.
+card media busbasic123.dsk sysutils13.dsk
+printf 'cassette' > "$OUT/media/disks/t.cas"
+printf 'not a disk' > "$OUT/media/disks/bad.dsk"
+# The same file in capitals, as FAT has it; Linux needs one of that name.
+[ -e "$OUT/media/disks/BUSBASIC123.DSK" ] || cp "$OUT/media/disks/busbasic123.dsk" "$OUT/media/disks/BUSBASIC123.DSK"
+run media "disk1=./disks/busbasic123.dsk" "$(job 100 'insert d2 | ./disks/BUSBASIC123.DSK')$(job 120 'insert d2 | ./disks/t.cas')$(job 140 'insert d2 | ./disks/none.dsk')$(job 160 'insert d9 | ./disks/sysutils13.dsk')$(job 180 'eject d3')$(job 2400 'insert d2 | ./disks/sysutils13.dsk')2420 type CATALOG .D2\\\\n\n2800 text\n$(job 2810 'insert d2 | ./disks/bad.dsk')$(job 2830 media)$(key $F12 2850)$(job 2870 media)$(job 2890 'eject d2')$(job 2910 media)2930 quit\n"
+check_log media "job result: 409 It is already in Drive \.D1" "not one image in two drives"
+check_log media "job result: 409 Not a floppy disk image" "nor a file that isn't a disk"
+check_log media "job result: 409 The file can't be read" "nor one that isn't there"
+check_log media "job result: 409 There is nothing in it" "an empty drive has nothing to eject"
+check_text media "SOS.KERNEL" "a disk put in .D2 as BASIC runs is there to CATALOG"
+check_log media "job result: 409 The image can't be used" "a damaged image is refused"
+check_log media '"id":"d1","name":"Drive \.D1","kind":"floppy","inserted":true,"image":"[^"]*busbasic123\.dsk"\},\{"id":"d2","name":"Drive \.D2","kind":"floppy","inserted":true,"image":"[^"]*sysutils13\.dsk"' "and the disk that was there stays in"
+check_log media '"id":"d2","name":"Drive \.D2","kind":"floppy","inserted":false' "a disk ejected (the menu closes for it)"
+check_cfg media bmapple3.cfg "^disk2=$" "which is saved"
+# Without the boot ROM the web UI is answered, not left waiting.
+mkdir -p "$OUT/norommedia"
+run norommedia "" "$(job 300 'insert d1 | ./disks/a.dsk')320 webui coldstart\n400 shot after.ppm\n401 quit\n"
+check_log norommedia "job result: 409 The Apple III has no boot ROM yet" "no disks without the boot ROM"
+colour norommedia after $GREEN 200 "and its message is still there"
+
+# Profiles: made, renamed, switched to and deleted by the web UI.
+card profile busbasic123.dsk sysutils13.dsk
+printf 'palette=1\nvolume=80\nram=512\nslot2=mockingboard\ndisk1=./disks/busbasic123.dsk\n' > "$OUT/profile/bmapple3.cfg"
+run profile "" "$(job 100 'create Work 3.1!')$(job 120 profiles)$(job 140 'delete work-3-1')$(job 160 'rename work-3-1 | My "III"')$(job 180 'rename main | Other')$(job 185 media)$(job 200 'switch work-3-1')$(job 220 'switch nothere')$(job 240 profiles)$(job 260 'insert d2 | ./disks/sysutils13.dsk')$(job 280 'switch main')400 quit\n"
+check_log profile '"running":"work-3-1".*"id":"main","name":"Main","machine":"Apple III, 512K","tags":\["Mockingboard"\],"disks":\[\{"drive":"\.D1","image":"busbasic123\.dsk"\}\].*"name":"Work 3\.1!"' "a new profile runs, and is listed with Main"
+check_log profile '"name":"My \\"III\\""' "renamed"
+check_log profile "job result: 409 The running profile can't be deleted" "the running one can't be deleted"
+check_log profile "job result: 409 Main keeps its name" "nor Main renamed"
+check_log profile "job result: 409 There is no such profile" "one that isn't there"
+check_log profile "is already running" "nor the running one switched to"
+check_log profile "job result: 202" "a switch is answered"
+check_log profile "reboot requested" "and reboots"
+check_cfg profile bmapple3.cfg "^volume=80" "the shared settings stay where they were"
+not_in_file profile bmapple3.cfg "^disk2=.*sysutils" "Main keeps its own disks"
+check_cfg profile profiles/active.txt "^profile=main$" "the one to start with"
+check_cfg profile profiles/work-3-1/bmapple3.cfg "^disk1=.*busbasic123\.dsk" "it starts as a copy of the running one"
+check_cfg profile profiles/work-3-1/bmapple3.cfg "^disk2=.*sysutils13\.dsk" "and keeps what changes"
+check_cfg profile profiles/work-3-1/bmapple3.cfg "^palette=1" "with the settings a profile has of its own"
+not_in_file profile profiles/work-3-1/bmapple3.cfg "volume" "without the shared ones"
+# The next boots: the other profile, then one that can't be read.
+echo "profile=work-3-1" > "$OUT/profile/profiles/active.txt"
+printf 'ram=128\ndisk2=./disks/sysutils13.dsk\n' > "$OUT/profile/profiles/work-3-1/bmapple3.cfg"
+run profile "" "$(job 100 'delete work-3-1')$(job 120 media)150 quit\n"
+check_log profile 'BMApple3: profile My "III"' "it starts at the next boot"
+check_log profile "Apple III, 128K" "with its own memory"
+check_no_log profile "Mockingboard card" "and cards"
+check_log profile '"id":"d1"[^}]*"inserted":false' "not Main's disks"
+check_log profile '"id":"d2"[^}]*"inserted":true,"image":"[^"]*sysutils13\.dsk"' "but its own"
+echo "profile=gone" > "$OUT/profile/profiles/active.txt"
+run profile "" "$(job 100 profiles)$(job 120 'delete work-3-1')$(job 140 profiles)160 quit\n"
+check_log profile "Profile gone can't be read: started Main" "one that can't be read: Main"
+check_log profile "Apple III, 512K" "with Main's settings"
+check_log profile '"running":"main","message":"Profile gone' "and the web UI says so"
+if [ -e "$OUT/profile/profiles/work-3-1" ]; then
+    fail profile "the deleted profile is still there"
+else
+    pass "profile: one deleted, with its folder"
+fi
+# Menu, Profiles (six down), New (one down), a name.
+card profilemenu
+run profilemenu "" "$(key $F12 100)$(downs 6 110)145 shot main.ppm\n$(key $ENTER 150)$(key $DOWN 160)165 shot menu.ppm\n$(key $ENTER 170)180 type Mine\n$(key $ENTER 210)225 shot made.ppm\n240 quit\n"
+check_cfg profilemenu profiles/mine/profile.txt "^name=Mine$" "New Profile in the menu"
+check_log profilemenu "BMApple3: new profile Mine" "the Apple III runs as it"
+
+# The video mode: menu, Video (eight down), Mode (one down).
+modemenu() { printf '%s' "$(key $F12 100)$(downs 8 110)$(key $ENTER 155)$(downs 1 162)$(key $ENTER 170)"; }
+vcard() { card "$1"; cp "$ROOT/sdcard/config.txt" "$ROOT/sdcard/video.txt" "$OUT/$1/"; }
+vcard mode
+BMAPPLE3_DISPLAY=config run mode "" "$(modemenu)$(downs 1 180)188 shot list.ppm\n$(key $ENTER 190)200 shot ask.ppm\n$(key $ENTER 210)300 quit\n"
+check_cfg mode video.txt "^hdmi_mode=16$" "1080p in video.txt"
+check_cfg mode video.txt "^hdmi_mode:1=16$" "for the Pi 4's second port too"
+check_cfg mode video.txt "^sdtv_mode=0$" "composite left at NTSC"
+if cmp -s "$ROOT/sdcard/config.txt" "$OUT/mode/config.txt"; then
+    pass "mode: config.txt is left alone"
+else
+    fail mode "config.txt changed"
+fi
+vcard composite
+BMAPPLE3_DISPLAY=composite run composite "" "$(modemenu)$(downs 3 180)$(key $ENTER 200)$(key $ESC 220)250 quit\n"
+check_cfg composite video.txt "^sdtv_mode=2$" "composite PAL"
+check_cfg composite video.txt "^enable_tvout=1$" "switched on for the Pi 4 B"
+check_cfg composite video.txt "^hdmi_mode=4$" "HDMI left at 720p"
+# From composite back to 720p: the card's own video.txt again.
+vcard mode720
+echo "hdmi_mode=99" > "$OUT/mode720/video.txt"
+BMAPPLE3_DISPLAY=composite BMAPPLE3_DISPLAY_SIZE=720x480 run mode720 "" "$(modemenu)$(key $UP 180)$(key $UP 184)$(key $ENTER 200)$(key $ESC 220)250 quit\n"
+if cmp -s "$ROOT/sdcard/video.txt" "$OUT/mode720/video.txt"; then
+    pass "mode720: 720p is what the card comes with"
+else
+    fail mode720 "the menu's 720p isn't sdcard/video.txt"
+fi
+# A config.txt from before video.txt.
+card oldconfig
+git -C "$ROOT" show v0.1.0:sdcard/config.txt > "$OUT/oldconfig/config.txt" 2>/dev/null ||
+    printf 'disable_overscan=1\nhdmi_group=1\nhdmi_mode=4\n[pi4]\nhdmi_group:1=1\nhdmi_mode:1=4\n[all]\n#hdmi_safe=1\nsdtv_mode=0\ngpu_mem=128\n' > "$OUT/oldconfig/config.txt"
+echo "# mine" >> "$OUT/oldconfig/config.txt"
+cp "$OUT/oldconfig/config.txt" "$OUT/oldconfig-before.txt"
+BMAPPLE3_DISPLAY=config run oldconfig "" "$(modemenu)$(key $UP 180)$(key $ENTER 184)$(downs 1 190)$(key $ENTER 200)$(key $ESC 220)250 quit\n"
+check_cfg oldconfig config.txt "^include video\.txt" "an older config.txt includes video.txt"
+not_in_file oldconfig config.txt "^(hdmi_mode|hdmi_group|sdtv_mode)" "and no longer sets the mode"
+check_cfg oldconfig config.txt "^# mine$" "the rest of it is kept"
+check_cfg oldconfig video.txt "^hdmi_mode=16$" "the mode is in video.txt"
+if cmp -s "$OUT/oldconfig-before.txt" "$OUT/oldconfig/config.txt.bak"; then
+    pass "oldconfig: kept as config.txt.bak"
+else
+    fail oldconfig "config.txt.bak isn't the old config.txt"
+fi
+
+# The clock: menu, Network (ten down), Sync Time Now (eight down).
+card clock
+BMAPPLE3_IP=192.0.2.1 run clock "" "$(key $F12 100)$(downs 10 110)$(key $ENTER 165)$(downs 8 175)215 shot unset.ppm\n$(key $ENTER 220)250 shot syncing.ppm\n350 shot set.ppm\n$(key $ENTER 360)390 shot again.ppm\n490 shot done.ppm\n500 quit\n"
+check_log clock "clock sync asked for" "Sync Time Now asks for the time"
+differ clock unset syncing
+differ clock syncing set
+differ clock set again
+same clock set done
+check_nolog clock "reboot requested" "nothing else is chosen"
+card clockoff
+run clockoff "" "$(key $F12 100)$(downs 10 110)$(key $ENTER 165)$(downs 8 175)$(key $ENTER 215)240 shot off.ppm\n250 quit\n"
+check_nolog clockoff "clock sync asked for" "not without a network"
+
+# The updater (tools/update/test/run_tests.py tests more of it).
+# A card with version 0.0.1's files, one of them changed by the user, and a
+# zip with version 99.0.0's.
+mkdir -p "$OUT/update/disks" "$OUT/update/roms" "$OUT/update-new/disks" "$OUT/update-old"
+echo "old kernel" > "$OUT/update/kernel_2712.img"
+echo "old readme" > "$OUT/update/README.txt"
+echo "disable_overscan=1" > "$OUT/update/config.txt"
+: > "$OUT/update/disks/a.dsk"
+cp "$ROM" "$OUT/update/roms/"
+: > "$OUT/update-history.txt"
+gen() { python3 "$ROOT/tools/update/gen_update_manifest.py" "$@" --history "$OUT/update-history.txt" > /dev/null; }
+cp "$OUT/update"/*.img "$OUT/update"/*.txt "$OUT/update-old/"
+gen release --stage "$OUT/update-old" --version v0.0.1 --update-history
+echo "gpu_mem=64" >> "$OUT/update/config.txt"
+echo "new kernel" > "$OUT/update-new/kernel_2712.img"
+echo "new readme" > "$OUT/update-new/README.txt"
+echo "disable_overscan=0" > "$OUT/update-new/config.txt"
+echo "disks go here" > "$OUT/update-new/disks/README.txt"
+gen package --stage "$OUT/update-new" --version v99.0.0 --out "$OUT/update/bmapple3-update.zip"
+PGDN=0x4e
+# Not now (one up from the last row): the Apple III starts, nothing changes.
+run update "" "100 shot list.ppm\n110 job insert d1 | disks/a.dsk\n150 job-result\n152 job media\n156 job-result\n$(key $PGDN 160)170 shot end.ppm\n$(key $UP 175)$(key $ENTER 185)500 text\n501 quit\n"
+check_log update "update: /bmapple3-update\.zip found" "a waiting update is found"
+check_log update "view 640x480" "its screen"
+check_log update "job result: 409" "no disks from the web UI on it"
+check_log update "job result: 200" "but the list of drives"
+check_log update "Apple III, 256K" "Not Now starts the Apple III"
+if [ -e "$OUT/update/bmapple3-update.zip" ]; then
+    pass "update: the zip stays for next time"
+else
+    fail update "the zip has gone after Not Now"
+fi
+check_cfg update kernel_2712.img "^old kernel" "Not Now changes nothing"
+# Update now (another one up), and yes.
+run update "" "$(key $PGDN 100)$(key $UP 110)$(key $UP 120)$(key $ENTER 130)150 shot sure.ppm\n$(key $ENTER 160)300 shot done.ppm\n$(key $ENTER 310)700 quit\n"
+check_log update "[Rr]eboot" "then it reboots"
+check_cfg update kernel_2712.img "^new kernel" "the new kernel"
+check_cfg update README.txt "^new readme" "and files"
+check_cfg update disks/README.txt "disks go here" "and a new one"
+check_cfg update config.txt "^gpu_mem=64" "a changed file is kept"
+check_cfg update backup/kernel/vdev/kernel_2712.img "^old kernel" "the old kernel is backed up"
+if [ -e "$OUT/update/bmapple3-update.zip" ] || [ -e "$OUT/update/update_tmp" ]; then
+    fail update "the zip or update_tmp is still there"
+else
+    pass "update: the zip and its working files are gone"
+fi
+
 # WOZ images: System Utilities 1.1 from a .woz, 1.3 from a .dsk.
 card woz sysutils11.woz sysutils13.dsk
 run woz "disk1=./disks/sysutils11.woz" '3600 text\n3601 quit\n'

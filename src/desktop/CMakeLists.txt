@@ -76,7 +76,19 @@ set(PORT_SOURCES
 	${ROOT}/src/port/input.c
 	${ROOT}/src/port/serial.c
 	${ROOT}/src/port/roms.c
-	${ROOT}/src/port/screen.c)
+	${ROOT}/src/port/screen.c
+	${ROOT}/src/port/screen_capture.c
+	${ROOT}/src/port/webjob.c
+	${ROOT}/src/port/media.c
+	${ROOT}/src/port/profiles.c
+	${ROOT}/src/port/videomode.c
+	${ROOT}/src/update/update_stub.c)
+
+# zlib, for the screen captures' PNG files (src/port/zlib.mk)
+set(ZLIB_SOURCES)
+foreach(f adler32 compress crc32 deflate inffast inflate inftrees trees uncompr zutil)
+	list(APPEND ZLIB_SOURCES ${ROOT}/third_party/zlib/${f}.c)
+endforeach()
 
 set(APP_SOURCES host_sdl.c)
 if(APPLE)
@@ -90,13 +102,13 @@ if(WIN32)
 endif()
 
 add_executable(bmapple3 WIN32 MACOSX_BUNDLE
-	${APP_SOURCES} ${PORT_SOURCES} ${CORE_SOURCES})
+	${APP_SOURCES} ${PORT_SOURCES} ${CORE_SOURCES} ${ZLIB_SOURCES})
 
 target_compile_definitions(bmapple3 PRIVATE BMAPPLE3_HOST_LIBC BMAPPLE3_DESKTOP
 	BMAPPLE3_VERSION="${BMAPPLE3_VERSION}")
 target_include_directories(bmapple3 PRIVATE
 	${ROOT}/src/port ${ROOT}/src/apple3 ${ROOT}/src/apple3/shim
-	${ROOT}/third_party/gssquared/src ${ROOT}/third_party/z80)
+	${ROOT}/third_party/gssquared/src ${ROOT}/third_party/z80 ${ROOT}/third_party/zlib)
 target_link_libraries(bmapple3 PRIVATE SDL3::SDL3 miniz)
 if(WIN32)
 	target_link_libraries(bmapple3 PRIVATE ws2_32)
@@ -107,8 +119,8 @@ if(WIN32)
 	target_link_options(bmapple3 PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
-# The Z80 core is someone else's: no warnings from it
-set_source_files_properties(${ROOT}/third_party/z80/z80.c PROPERTIES COMPILE_OPTIONS "-w")
+# The Z80 core and zlib are someone else's: no warnings from them
+set_source_files_properties(${ROOT}/third_party/z80/z80.c ${ZLIB_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
 
 set_target_properties(bmapple3 PROPERTIES
 	OUTPUT_NAME BMApple3

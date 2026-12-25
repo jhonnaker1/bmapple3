@@ -27,6 +27,7 @@
 #include "../host.h"
 #include "a3core.h"
 #include "bmapple3.h"
+#include "profiles.h"
 
 enum { SERIAL_NONE, SERIAL_PRINTER, SERIAL_TCP, SERIAL_LISTEN };
 
@@ -46,7 +47,7 @@ static int reported;
 
 const char *bmapple3_serial_setting(void)
 {
-	return host_option("serial", "none");
+	return bmapple3_option("serial", "none");
 }
 
 static void read_setting(void)

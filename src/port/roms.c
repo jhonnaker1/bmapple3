@@ -17,10 +17,11 @@
 
 #include "../host.h"
 #include "bmapple3.h"
+#include "profiles.h"
 
 const char *bmapple3_rom_name(void)
 {
-	const char *name = host_option("rom", "apple3.rom");
+	const char *name = bmapple3_option("rom", "apple3.rom");
 	return name[0] ? name : "apple3.rom";
 }
 

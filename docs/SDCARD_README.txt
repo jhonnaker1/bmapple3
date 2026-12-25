@@ -33,17 +33,24 @@ listen:PORT (wait for one: ADTPro's Serial IP connects to it).
   F11          RESET                  Ctrl+F11     CTRL-RESET
   Caps Lock    ALPHA LOCK (on to start with)
   Left Alt     Open Apple             Right Alt    Solid Apple
+  Shift+F12    save a screen capture (in the screencaptures folder)
 
 Gamepads are the joystick: stick or D-pad to move, A and B its buttons,
 Home (or Select+Start) for the menu.
 
-USB sticks (FAT, up to three): while one is in, it is the folder USB: in
+USB sticks (FAT32 or exFAT, up to three): while one is in, it is the folder USB: in
 the card's top folder in the menu's file browser.
 
 Networking: choose Ethernet or Wi-Fi under Network in the menu (or add
 network=ethernet or network=wifi to cmdline.txt), then open the address
-shown on screen in a browser to manage the files on this card and start
-disks.
+shown on screen in a browser to manage the files on this card, start
+disks, and change them while the Apple III runs.
+
+Profiles: F12, Profiles, keeps more than one Apple III, each with its own
+memory, cards and disks.
+
+To update BMApple3, copy a new release's zip here as bmapple3-update.zip and
+start BMApple3, or use the web UI's Update page.
 
 No need to shut down: just switch it off (disk writes go to the card once
 the drive stops).

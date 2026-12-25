@@ -19,6 +19,7 @@
 #include <cstring>
 #include <iostream>
 #include <cassert>
+#include <unistd.h>
 
 #include "util/woz.hpp"
 
@@ -663,15 +664,26 @@ int Woz::save(const std::string& filename) {
     out[10] = (crc >> 16) & 0xFF;
     out[11] = (crc >> 24) & 0xFF;
 
-    FILE* fp = fopen(filename.c_str(), "wb");
+    // BMApple3: a new file first, which takes the old one's place once it is
+    // whole: a power cut or a full card in the middle lost the disk.
+    // (unlink() first: FatFs doesn't rename over a file. A3Drive::mount()
+    // finds the new one if the power goes in between.)
+    std::string temp = filename + ".new";
+    FILE* fp = fopen(temp.c_str(), "wb");
     if (!fp) {
         std::cerr << "WOZ: cannot create '" << filename << "'\n";
         return -1;
     }
     bool ok = (fwrite(out.data(), 1, out.size(), fp) == out.size());
-    fclose(fp);
+    if (fclose(fp) != 0) ok = false;   // BMApple3: a full card can show here
     if (!ok) {
         std::cerr << "WOZ: write error on '" << filename << "'\n";
+        unlink(temp.c_str());
+        return -1;
+    }
+    unlink(filename.c_str());
+    if (rename(temp.c_str(), filename.c_str()) != 0) {
+        std::cerr << "WOZ: cannot rename '" << temp << "'\n";
         return -1;
     }
     return 0;

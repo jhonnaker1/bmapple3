@@ -14,6 +14,8 @@ projects; this folder has their notices and licences:
   z80-MIT.txt     superzazu's Z80 emulator (MIT), for the Applicard.
   sdltrs.txt      SDLTRS and xtrs (BSD 2-Clause and xtrs's notice): the
                   menu's font is xtrs's TRS-80 character set.
+  zlib.txt        zlib, for screen captures and the updater (the zlib
+                  licence).
   crt-pi.txt      The crt-pi CRT shader by davej (GPL version 2 or later).
   Mesa-MIT.txt    Material from the Mesa 3D graphics library's Broadcom
                   V3D drivers, for the Raspberry Pi 4 and Pi 5 GPU (MIT).

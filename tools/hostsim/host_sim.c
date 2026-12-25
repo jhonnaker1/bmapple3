@@ -72,6 +72,8 @@
 
 #include "../../src/host.h"
 #include "live.h"
+#include "../../src/port/screen_capture.h"
+#include "../../src/port/webjob.h"
 
 uint64_t a3_cycles(void);   /* src/apple3 (C linkage) */
 
@@ -724,6 +726,37 @@ static void run_script(void)
 				bmapple3_request_power(0);
 			else if (strstr(line + n, "coldstart"))
 				bmapple3_request_coldstart();
+		} else if (strcmp(cmd, "job") == 0) {
+			/* job NAME [A] [| B]: a web UI request, and its answer later */
+			static const char *const names[] = {
+				"media", "profiles", "insert", "eject", "switch", "create", "rename",
+				"delete"
+			};
+			enum { NAMES = sizeof names / sizeof names[0] };
+			char job_name[16] = "", a[600] = "", b[600] = "";
+			int j;
+			sscanf(line + n, " %15s %599[^|\n]|%599[^\n]", job_name, a, b);
+			while (a[0] && a[strlen(a) - 1] == ' ')
+				a[strlen(a) - 1] = '\0';
+			for (j = 0; j < NAMES && strcmp(names[j], job_name) != 0; j++)
+				;
+			fprintf(stderr, "[sim] job %s: %s\n", job_name,
+			        j < NAMES && bmapple3_job_request(j, a, b + strspn(b, " ")) ? "queued" : "busy");
+		} else if (strcmp(cmd, "job-result") == 0) {
+			const char *text = "";
+			int status = bmapple3_job_result(&text, strstr(line + n, "timeout") != NULL);
+			fprintf(stderr, "[sim] job result: %d %s\n", status, text);
+			if (status > 0 && status != 504)
+				bmapple3_job_release();
+		} else if (strcmp(cmd, "capture") == 0) {
+			/* The web UI's Take Screen Capture, and its answer later. */
+			fprintf(stderr, "[sim] capture: %s\n",
+			        bmapple3_request_screen_capture() ? "queued" : "busy");
+		} else if (strcmp(cmd, "capture-result") == 0) {
+			static const char *const results[] = {"pending", "saved", "failed", "timed out"};
+			char name[BMAPPLE3_CAPTURE_FILENAME_MAX] = "";
+			int r = bmapple3_screen_capture_result(name, strstr(line + n, "timeout") != NULL);
+			fprintf(stderr, "[sim] capture result: %s %s\n", results[r], name);
 		} else if (strcmp(cmd, "audio") == 0) {
 			fprintf(stderr, "[sim] frame %ld: audio written %ld frames in %ld writes, "
 			        "queue before write min %.0f, after write max %.0f, underruns %ld, "
@@ -987,8 +1020,12 @@ const char *host_model_name(void)
 
 void host_display_size(int *width, int *height)
 {
-	*width = 1280;
-	*height = 720;
+	/* BMAPPLE3_DISPLAY_SIZE=720x480: as composite video. */
+	const char *size = getenv("BMAPPLE3_DISPLAY_SIZE");
+	if (size == NULL || sscanf(size, "%dx%d", width, height) != 2) {
+		*width = 1280;
+		*height = 720;
+	}
 }
 
 int host_display_match_rate(double fps)
@@ -997,9 +1034,44 @@ int host_display_match_rate(double fps)
 	return 0;
 }
 
-int host_display_resolution_choice(void)
+/* BMAPPLE3_DISPLAY: how the display's mode is chosen, "config" (a Pi 400),
+   "composite" (the others up to the Pi 4) or "size" (the Pi 5). */
+int host_display_caps(void)
 {
-	return 0;
+	const char *d = getenv("BMAPPLE3_DISPLAY");
+	if (d == NULL)
+		return 0;
+	return strcmp(d, "size") == 0 ? HOST_DISPLAY_SIZE
+	       : strcmp(d, "composite") == 0 ? HOST_DISPLAY_CONFIG | HOST_DISPLAY_COMPOSITE
+	                                     : HOST_DISPLAY_CONFIG;
+}
+
+/* The network clock, from BMA800XL's simulator: with BMAPPLE3_IP, the first
+   attempt has failed; Sync Time Now takes a second and sets 21:42. */
+static double clock_requested = -1, clock_set = -1;
+
+enum host_clock_state host_clock_status(int *minute, unsigned *retry)
+{
+	double t = host_time();
+	*minute = -1;
+	*retry = 0;
+	if (getenv("BMAPPLE3_IP") == NULL)
+		return HOST_CLOCK_OFF;
+	if (clock_requested >= 0 && t >= clock_requested + 1 && clock_set < 0)
+		clock_set = clock_requested + 1;
+	if (clock_set >= 0)
+		*minute = (21 * 60 + 42 + (unsigned) (t - clock_set) / 60) % 1440;
+	if (clock_requested < 0)
+		*retry = 300;
+	else if (t < clock_requested + 1)
+		return HOST_CLOCK_SYNCING;
+	return HOST_CLOCK_IDLE;
+}
+
+void host_clock_sync(void)
+{
+	clock_requested = host_time();
+	fprintf(stderr, "[sim] clock sync asked for\n");
 }
 
 void host_log(const char *message)
@@ -1054,6 +1126,8 @@ static void *emulator_thread(void *arg)
 	return NULL;
 }
 
+extern void update_boot_check(void);   /* src/update/update.h */
+
 int main(void)
 {
 	const char *r = getenv("BMAPPLE3_LIVE");
@@ -1071,6 +1145,8 @@ int main(void)
 	r = getenv("BMAPPLE3_REFRESH_LATER");
 	if (r)
 		refresh_later = atof(r);
+	load_settings();
+	update_boot_check();   /* before the emulator starts, as on the Pi */
 	/* BMAPPLE3_SIM_STACK_KB=N runs the emulator on a stack of N KB, as a
 	   Circle core has (KERNEL_STACK_SIZE, 128 KB): the PC's 8 MB hides
 	   big local variables */

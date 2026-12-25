@@ -38,7 +38,8 @@
 #
 # Several boards can be given, e.g. ./build_sdcard.sh pi4 pi5.
 #
-# The PC tests (tools/hostsim, tools/pi4kms, tools/pi4scaler)
+# The PC tests (tools/hostsim, tools/pi4kms, tools/pi4scaler, tools/cardcache,
+# and tools/update/test when the updater is built in)
 # run first, and the build stops if any of them fails. --skip-tests leaves
 # them out. GitHub's CI runs them on a runner of their own, and builds each
 # board on its own runner (.github/workflows, from BMA800XL).
@@ -59,6 +60,8 @@ BUILD_DIR="$SRC_DIR/build"
 STAGING_DIR="$BUILD_DIR/sdcard"
 # circle-stdlib's configure writes the board (RASPPI) into Circle's Config.mk.
 CIRCLE_CONFIG="$SRC_DIR/third_party/circle-stdlib/libs/circle/Config.mk"
+# The BMApple3 Updater is built in (updater.cfg, see docs/BUILDING.md).
+UPDATER_KERNEL=$(python3 "$SRC_DIR/tools/update/updater_cfg.py" kernel)
 ALL_BOARDS=(pi0 pi2 pi3 pi4 pi5)
 BOARDS=()
 SKIP_PATCHES=0
@@ -150,6 +153,11 @@ then
     run_tests "$SRC_DIR/tools/hostsim/run_tests.sh"
     run_tests "$SRC_DIR/tools/pi4kms/run_tests.sh"
     run_tests "$SRC_DIR/tools/pi4scaler/run_tests.sh"
+    run_tests "$SRC_DIR/tools/cardcache/run_tests.sh"
+    if [ "$UPDATER_KERNEL" = "yes" ]
+    then
+        run_tests python3 "$SRC_DIR/tools/update/test/run_tests.py"
+    fi
 fi
 
 # The SD card is staged once; each board's build adds its kernel.
@@ -164,7 +172,8 @@ then
     echo "Wi-Fi firmware could not be fetched (it is cached once it has been)." >&2
     exit 1
 fi
-cp "$SRC_DIR/sdcard/config.txt" "$SRC_DIR/sdcard/cmdline.txt" \
+cp "$SRC_DIR/sdcard/config.txt" "$SRC_DIR/sdcard/video.txt" \
+   "$SRC_DIR/sdcard/cmdline.txt" \
    "$SRC_DIR/sdcard/wpa_supplicant.conf.example" "$STAGING_DIR/"
 cp "$SRC_DIR/LICENSE" "$STAGING_DIR/LICENSE.txt"
 # The notices and licences of other projects' code in the kernels
@@ -244,6 +253,18 @@ do
         cp "$SRC_DIR/third_party/circle-stdlib/libs/circle/boot/armstub8-rpi4.bin" "$STAGING_DIR/"
     fi
 done
+
+# The updater's manifest, as a release has: this version's files plus every
+# earlier release's (release/manifest_history.txt), which is left alone.
+# GitHub's jobs, which build one board each, make it again once the boards'
+# files are together (.github/workflows).
+if [ "$UPDATER_KERNEL" = "yes" ] &&
+   ! python3 "$SRC_DIR/tools/update/gen_update_manifest.py" release \
+       --stage "$STAGING_DIR" --version "v$("$SRC_DIR/tools/version.sh" --semver)"
+then
+    echo "BUILD FAILED: could not create bmapple3-manifest.txt." >&2
+    exit 1
+fi
 
 if ! "$SRC_DIR/check_release_files.sh" "$STAGING_DIR"
 then

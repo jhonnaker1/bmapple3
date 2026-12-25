@@ -66,6 +66,9 @@
 - [x] Release 0.1.1 (b5036f8, 2026-12-10): Boot ROM menu, SOSHDBOOT hard-disk boot, empty hard disk drive fix; zip checked (0.1.1 kernels, no ROMs or disks); Tested: Pi 5 (SOSHDBOOT by rom=) and the simulator (the menu choice)
 - [ ] After a Pi 4 test (or the Boot ROM menu choice tried on a Pi), update the 0.1.1 notes' Tested section in the user's words
 - [x] Release 0.2.0 (2026-12-12): Apple II emulation lo-res and mixed modes, timing=documented, unknown-opcode log limit; Tested: Pi 5 and Pi 4 (emulation disk, DOS 3.3, lo-res, Sandman) + simulator
+- [x] Release 0.2.1: not released by itself, part of 0.3.0 (fixes only; in the source since 2026-12-24): Wi-Fi key, failed disk saves, WOZ read timing, DOS 3.2 INIT's write-protect read, 5:4 displays, three picture buffers, gpu_mem, state dates, exFAT, 11 Circle/newlib patches
+- [x] Release 0.3.0 (2026-12-25; in the source since 2026-12-24, on top of 0.2.1): profiles, screen captures, disks changed from the web UI, the updater, Video > Mode, Sync Time Now. One session on a Pi 5 before it
+- [ ] 0.3.0 on a Pi, still to try: the Pi 4; a `.woz` saved; a file saved to a hard disk (the log's `card:` lines then tell whether its writes need gathering, as in BMNeXT); Video > Mode, profiles, disks from the web UI, saved states and their dates, and an update from a test zip (build_test_update.sh). Composite video needs a display with an RCA input
 
 ## 7. Desktop app (macOS, Windows, Linux; src/desktop, SDL3)
 - [x] Step 1, macOS: host_sdl.c + CMake; Sandman at 100%, keyboard, F12 menu, clean quit (0f6b3c3)

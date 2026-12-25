@@ -55,6 +55,9 @@ uint16_t *bmapple3_framebuffer(int *pitch_px);
 /* Shows the on-screen display's 640x460 area (TRUE) or the emulator's
    picture (FALSE). */
 void bmapple3_osd_view(int on);
+/* The updater's 640x480 screen (src/update/update_host.c), before the Apple
+   III starts: only its own keys, and a reboot from the web UI. */
+void bmapple3_updating(int on);
 /* Called while a menu waits: keeps sound fed and runs network requests. */
 void bmapple3_idle(void);
 double bmapple3_refresh_rate(void);
@@ -75,7 +78,7 @@ int bmapple3_speed_percent(void);
 /* The disk activity line (disk_activity): on or off. */
 int bmapple3_disk_activity(void);
 void bmapple3_set_disk_activity(int on);
-/* Settings in bmapple3.cfg. */
+/* Settings: the running profile's or bmapple3.cfg's (profiles.h). */
 int bmapple3_setting_on(const char *name, int default_value);
 void bmapple3_save_setting(const char *name, const char *value);
 
@@ -92,6 +95,8 @@ void bmapple3_reset(int power_on);
 int bmapple3_set_disk(int drive, const char *path);
 /* The disk in drive N, or "". */
 const char *bmapple3_disk(int drive);
+/* Whether the boot ROM is there: without it nothing goes in a drive. */
+int bmapple3_have_rom(void);
 /* The slots: 1-4, each with a card (BMAPPLE3_CARDS kinds: 0 none, 1 the
    CFFA 2.0 CompactFlash card, 2 the ThunderClock Plus, 3 PCPI's Applicard,
    4 the Focus Drive, 5 the Titan /// Plus II, 6 the SoftCard ///, 7 the
@@ -102,6 +107,8 @@ const char *bmapple3_disk(int drive);
 int bmapple3_slot_card(int slot);
 void bmapple3_set_slot_card(int slot, int card);
 const char *bmapple3_card_title(int card);
+/* The card called NAME in the settings ("cffa2"); 0 for none. */
+int bmapple3_card_named(const char *name);
 int bmapple3_cffa_slot(void);              /* the hard-disk card's; 0: none */
 const char *bmapple3_card_problem(void);   /* "" or why a card is missing */
 /* The hard-disk card's two hard disks (hd1=, hd2=). Setting one puts
@@ -137,6 +144,9 @@ void bmapple3_screen_text(char *out, size_t size);
    stick pulled out. */
 int bmapple3_usb_path(const char *path, char *out, size_t size);
 int bmapple3_usb_stick_of(const char *path);
+/* A path as the web UI has it ("SD:/disks/x.dsk", "USB:/x.dsk") as the menu
+   has it ("/disks/x.dsk", "/USB:/x.dsk"); BUF holds it when it is changed. */
+const char *bmapple3_menu_path(const char *path, char *buf, size_t size);
 int bmapple3_usb_is_card_root(const char *path);
 const char *bmapple3_usb_folder(int i);
 void bmapple3_check_usb_sticks(void);

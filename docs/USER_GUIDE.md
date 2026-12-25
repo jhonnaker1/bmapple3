@@ -10,7 +10,8 @@ couple of seconds and can be switched off at any time.
 |------------------|-------------------------------------------------------------|
 | `kernel_2712.img`, `kernel8-rpi4.img`, `kernel8-32.img`, `kernel7.img`, `kernel.img` | BMApple3 for the Pi 5, 500 and 500+, the Pi 4 and Pi 400, the Pi 3 and Zero 2 W, the Pi 2, and the Pi Zero and Zero W |
 | `bootcode.bin`, `start.elf`, `fixup.dat`, `start4.elf`, `fixup4.dat`, `armstub8-rpi4.bin`, `*.dtb`, `overlays/` | Raspberry Pi firmware |
-| `config.txt`     | Raspberry Pi firmware settings: the display mode            |
+| `config.txt`     | Raspberry Pi firmware settings                              |
+| `video.txt`      | The display's mode, which `config.txt` includes (written by *Video*, *Mode*) |
 | `cmdline.txt`    | BMApple3's options (see Options)                            |
 | `bmapple3.cfg`   | Settings changed in BMApple3's menu (written by BMApple3)   |
 | `roms/`          | The Apple III's boot ROM and the cards' ROMs: yours (see The ROMs) |
@@ -18,6 +19,10 @@ couple of seconds and can be switched off at any time.
 | `harddisks/`     | Hard disk images, for the CFFA 2.0 card                     |
 | `states/`        | Saved states (`state0.a3s` to `state9.a3s`)                 |
 | `printer/`       | What the Apple III sends to its serial port, with `serial=printer` |
+| `screencaptures/` | Screen captures (made with the first one)                  |
+| `profiles/`      | Your profiles' settings (see Profiles)                      |
+| `bmapple3-manifest.txt` | What each release's files are, for the updater (see [UPDATER.md](UPDATER.md)) |
+| `backup/`        | What the updater replaced                                   |
 | `firmware/`      | Wi-Fi firmware                                              |
 | `licenses/`      | The licences of the software in BMApple3                    |
 
@@ -160,6 +165,34 @@ folder); it lists the server's folder and receives whole disks into a
 drive (*R*, the file's name, the drive). This has been tried in the PC
 simulator, not yet on a Pi.
 
+## Screen captures
+
+**Shift+F12** saves the Apple III's picture as a PNG file in the card's
+`screencaptures` folder: `000001-apple3-256k.png`, `000002-apple3-256k.png`
+and so on (with the memory size). It is the picture in the monitor's
+colour, without the menu, messages or the CRT effect. The web UI takes them
+too, and shows and downloads them.
+
+## Profiles
+
+A profile is an Apple III of its own: its memory, cards, boot ROM and
+timing, the disks in its drives, its serial port, its joystick and its
+monitor. The display, sound and network settings and the saved states are
+the same in all of them. BMApple3 starts with one, **Main**, whose settings
+are in `bmapple3.cfg` in the root of the card.
+
+*Profiles* in the menu has:
+
+- **Switch to**: reboots into another profile.
+- **New from the Settings Now**: a copy of the one running, with a name of
+  its own, which then runs.
+- **Rename** and **Delete**: Main can't be renamed or deleted, nor the
+  profile running deleted. Deleting one leaves the disk images alone.
+
+Each is a folder in `profiles`, with a `bmapple3.cfg` of its own. What you
+change in the menu is saved in the profile running. BMApple3 starts with
+the profile it last switched to.
+
 ## The menu
 
 **F12** (or a gamepad's Home, or Select and Start together) opens the menu,
@@ -174,17 +207,19 @@ closes it.
 | Switch the Apple III Off and On | Starting it afresh |
 | Save State, Load State | Ten slots for the whole Apple III (see Saved states) |
 | Machine       | Memory, the slots, the serial port, ALPHA LOCK, turbo |
+| Profiles      | Switch, make, rename and delete profiles |
 | Joystick      | What moves the Apple III's joystick |
-| Video         | Screen size, resolution, CRT effect, smooth scaling, disk lights, the monitor |
+| Video         | Screen size, the display's mode, CRT effect, smooth scaling, disk lights, the monitor |
 | Sound         | Volume, HDMI or the headphone jack |
-| Network       | Ethernet or Wi-Fi, the web UI |
+| Network       | Ethernet or Wi-Fi, the web UI, the time zone and Sync Time Now |
 | About         | Versions, the machine, the display, how fast the emulation runs |
 | Reboot, Shut Down | The Pi |
 
 The menu's last line shows how fast the emulation runs, as a percentage of
 the real machine's speed. Under 100% the Pi can't keep up.
 
-BMApple3's settings are kept in `bmapple3.cfg`.
+BMApple3's settings are kept in `bmapple3.cfg` (and a profile's own in the
+profile's folder, for a profile other than Main).
 
 ### Saved states
 
@@ -215,7 +250,7 @@ digits and symbols are typed as they are.
 | Numeric keypad | The Apple III's numeric keypad                           |
 | F10            | The Grafex-32 card's screen, or the Apple III's again    |
 | F11            | RESET; Ctrl+F11 is CTRL-RESET                            |
-| F12            | BMApple3's menu                                          |
+| F12            | BMApple3's menu; Shift+F12 saves a screen capture        |
 
 The power key (a Pi 400's Fn+F10) shuts down.
 
@@ -255,7 +290,7 @@ stick.
 ## Display
 
 The Apple III's picture is 560 by 192 dots; its lines are shown twice,
-filling a 4:3 screen as its monitor did. `config.txt` sets the display to
+filling a 4:3 screen as its monitor did. The display is set to
 720p at 60 Hz; on a Pi 4 or 5 BMApple3 sets it to 60 Hz itself (see
 [PI4.md](PI4.md)), close to the Apple III's 59.94.
 
@@ -263,9 +298,41 @@ filling a 4:3 screen as its monitor did. `config.txt` sets the display to
 III's 16 colours) or a green, amber or white monitor. *Show Disk Lights*
 shows which drive is running at the bottom of the screen.
 
+*Video*, *Mode* changes the display's mode after a reboot: 720p or 1080p,
+or composite video (below), and on the Pi 5 its resolution. It is kept in
+`video.txt`. A `config.txt` from BMApple3 0.2.0 or earlier sets the mode
+itself: the menu offers to change it, and keeps the old one as
+`config.txt.bak`.
+
+### Composite video
+
+The Pi Zero, Zero 2 W, 2, 3 and the Pi 4 B can use a TV or monitor with a
+composite (RCA) input instead of HDMI. This hasn't been tested with BMApple3
+yet. The Pi 5 needs HDMI.
+
+1. With an HDMI display connected, choose *Video*, *Mode*, *Composite NTSC*
+   or *Composite PAL*. Without one, change `sdtv_mode` in `video.txt` in a
+   computer: `0` is NTSC (as the card comes), `2` is PAL; the Pi 4 B also
+   needs the line `enable_tvout=1` there.
+2. Switch off, and connect the video cable: to the Pi 2, 3 and 4's 3.5 mm
+   jack (with a cable made for the Pi: others can have the wires in another
+   order), the Pi Zero's two "TV" pads, or the Zero 2 W's test pads on its
+   underside.
+3. Unplug HDMI and switch on: the Pi uses composite when it finds no HDMI
+   display.
+
+If there is no picture, add `enable_tvout=1` to the end of `video.txt`. If
+the edges are cut off, make *Video*, *Screen Size* smaller (90% usually
+does). If the picture is too narrow on NTSC, add `aspect=1.125` to the line
+in `cmdline.txt`; on PAL, `aspect=0.9375` makes it fill the screen's height.
+
+On the Pi 2, 3 and 4 the sound comes from the same jack; if there is none,
+add `audio_out=headphones` to `cmdline.txt`. The Pi Zero and Zero 2 W have no
+headphone jack, so they have no sound with composite video.
+
 ## USB sticks
 
-Disk images can also be on USB sticks (FAT32 or FAT16, up to three). While
+Disk images can also be on USB sticks (FAT32, FAT16 or exFAT, up to three). While
 one is plugged in, the card's top folder in the menu's file browser has a
 folder for it: **USB:** for the first stick plugged in, then **USB2:** and
 **USB3:**. Go into it to choose a file on the stick; **..** at its top
@@ -308,19 +375,29 @@ The web UI has:
   the Apple III (as switching it off and on), **Reboot** BMApple3, **Shut
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
-  Web UI** until the next reboot.
+  Web UI** until the next reboot. It also shows what is in the Apple III's
+  floppy drives, with a button to **Eject** each, and **Take Screen Capture**
+  saves the Apple III's picture.
 - **Files**: browse the SD card and USB sticks (a button for each drive
   while a stick is plugged in; reload the page after plugging one in);
   upload (or drag and drop) files into a folder, download, rename, delete,
   and create folders. Clicking a disk image **starts it**: it goes in .D1
   and the Apple III starts from it; clicking a saved state (`.a3s`) loads
-  it. `cmdline.txt`, `config.txt`,
+  it. A floppy image's **Actions** also put it in a drive **while the Apple
+  III runs**, for a program's second disk (the menu closes, if it is open).
+  Hard disks are changed in the menu.
+  `cmdline.txt`, `config.txt`, `video.txt`,
   `bmapple3.cfg` and `wpa_supplicant.conf` can be **edited** in the
   browser; changes take effect after a reboot, and the previous version is
   kept as `.bak`.
+- **Screen Captures**: see, download and delete them (the Dashboard takes them).
+- **Profiles**: switch to one (the Pi reboots), make, rename and delete
+  them, and edit their settings.
+- **Update**: installs a BMApple3 release zip that you downloaded (see
+  [UPDATER.md](UPDATER.md)).
 
-Uploads can't overwrite `cmdline.txt`, `config.txt` or `wpa_supplicant.conf`
-(edit them instead), or anything in `firmware`. Everything else, including
+Uploads can't overwrite `cmdline.txt`, `config.txt`, `video.txt` or
+`wpa_supplicant.conf` (edit them instead), or anything in `firmware`. Everything else, including
 the kernels, can be replaced, so a new build of BMApple3 can be uploaded and
 started with **Reboot**. A mistake in `cmdline.txt` or `config.txt` can stop
 the Pi starting, and then needs the card in a computer (the `.bak` copy
@@ -333,7 +410,8 @@ The web UI is open to anyone on your network. To protect it with a PIN, set
 The network also sets the Pi's clock, which the Apple III's clock and the
 ThunderClock Plus show, and gives files saved on the card the right date
 and time. Set `timezone` to your offset from UTC in minutes, for example
-`timezone=600` for UTC+10.
+`timezone=600` for UTC+10. *Network*, *Sync Time Now* shows when the
+clock was last set, and sets it again.
 
 ## Options
 
@@ -362,8 +440,8 @@ edited from the web UI.
 | `crt_shader`        | `0`, `1`                     | `0`      | CRT look (scanlines) from BMC64 |
 | `crt_curvature`     | `0`, `1`                     | `0`      | With `crt_shader`, a curved screen |
 | `crt_gpu`           | `0`, `1`                     | `1`      | Pi 4 and 5: the 3D GPU draws the smooth and CRT pictures; `0` has the ARM draw them (see [PI4.md](PI4.md)) |
-| `resolution`        | `auto`, `1920x1080`, `1280x720` | `auto` | Pi 5 only, with `video_driver=kms`: the display's resolution; `auto` keeps the one the firmware chose (the Pi 5's firmware ignores `hdmi_mode`) |
-| `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at 60 Hz; `hvs` leaves the mode set in `config.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
+| `resolution`        | `auto`, `1920x1080`, `1280x720` | `auto` | Pi 5 only (Video, Mode), with `video_driver=kms`: the display's resolution; `auto` keeps the one the firmware chose (the Pi 5's firmware ignores `hdmi_mode`) |
+| `video_driver`      | `kms`, `hvs`, `firmware`     | `kms`    | Pi 4 and 5: `kms` runs the display at 60 Hz; `hvs` leaves the mode set in `video.txt`; `firmware` uses the firmware's framebuffer, if the others give trouble (see [PI4.md](PI4.md) and [PI5.md](PI5.md)) |
 | `volume`            | 0 to 100                     | `100`    | Sound volume |
 | `audio_out`         | `auto`, `hdmi`, `headphones` | `auto`   | Where the sound goes (`auto`: HDMI, or the headphone jack if the display takes no sound) |
 | `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up (at least 40 on the Pi 5 and 32 on the Pi 4: a shorter one is raised to that, as their HDMI sound takes whole blocks) |
@@ -379,7 +457,8 @@ edited from the web UI.
 
 BMApple3 logs what it is doing, which helps when something doesn't work:
 the version, the display and sound set up, the ROMs found, the disks and
-cards, devices coming and going, the serial port and network status.
+cards, devices coming and going, the serial port and network status, and how much
+time the SD card took (`card:`, every 10 seconds in which it was used).
 Choose where it goes with `enable_logging` in `cmdline.txt`:
 
 - **Off** (the default, also when `enable_logging` isn't set): no log.
@@ -441,7 +520,8 @@ the Disk in .D1*.
 log say which file it needs.
 
 **No picture**: uncomment `hdmi_safe=1` in `config.txt`. If that works, your
-display doesn't accept 720p at 60 Hz; try another `hdmi_mode`.
+display doesn't accept 720p at 60 Hz; try another *Video*, *Mode*, or another
+`hdmi_mode` in `video.txt`.
 
 **No sound over HDMI**: try `hdmi_drive=2` in `config.txt`, or
 `audio_out=hdmi` in `cmdline.txt`.

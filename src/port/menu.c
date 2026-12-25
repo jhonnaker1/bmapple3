@@ -21,7 +21,10 @@
 
 #include "../host.h"
 #include "bmapple3.h"
+#include "media.h"
 #include "osd.h"
+#include "profiles.h"
+#include "videomode.h"
 
 #ifndef BMAPPLE3_VERSION
 #define BMAPPLE3_VERSION "dev"
@@ -90,10 +93,6 @@ static int browse(const char *title, char *dir_state, size_t dir_size, const cha
 
 /* ---- Disks ----------------------------------------------------------------- */
 
-/* 140K disk images: DOS order (.dsk, .do), ProDOS order (.po), and
-   bit-stream (.woz) or nibble (.nib) images. */
-static const char *const disk_exts[] = {"dsk", "do", "po", "woz", "nib", NULL};
-
 /* Hard disk images for the CFFA card: raw images of 512-byte sectors. */
 static const char *const hd_exts[] = {"hdv", "po", "img", "hd", "chd", NULL};
 static char hd_dir[256];
@@ -159,7 +158,7 @@ static void drive_menu(int drive)
 		int chosen = osd_menu(drive_names[drive], items, sizeof items / sizeof items[0], &sel);
 		switch (chosen) {
 		case D_INSERT:
-			if (!browse("Insert a Disk", disk_dir, sizeof disk_dir, "disks", disk_exts, path,
+			if (!browse("Insert a Disk", disk_dir, sizeof disk_dir, "disks", bmapple3_floppy_exts, path,
 			            sizeof path))
 				break;
 			if (bmapple3_set_disk(drive, path) != 0)
@@ -420,24 +419,51 @@ static void choose_screen_size(void)
 	bmapple3_video_settings_changed();
 }
 
+/* The Pi Zero to 4: the firmware sets the mode as it boots (videomode.c).
+   Returns TRUE if it is rebooting. */
+static int video_mode_menu(void)
+{
+	char why[64];
+	int i;
+	if (bmapple3_video_mode_legacy()
+	    && !osd_confirm("Video Mode", "Your config.txt sets the display's mode itself. "
+	                    "Move it to video.txt, for this menu to change?"))
+		return FALSE;
+	i = osd_choose("Video Mode", bmapple3_video_modes(), bmapple3_video_mode());
+	if (i < 0)
+		return FALSE;
+	if (!bmapple3_set_video_mode(i, why, sizeof why)) {
+		osd_message(why, TRUE);
+		return FALSE;
+	}
+	if (!bmapple3_video_mode_waits())
+		return FALSE;
+	if (!osd_confirm("Video Mode", "The display changes to this mode after a reboot. "
+	                 "Reboot now?"))
+		return FALSE;
+	power(0);
+	return TRUE;
+}
+
 static void video_menu(void)
 {
 	enum { V_SIZE, V_RESOLUTION, V_SHADER, V_CURVATURE, V_SMOOTH, V_ACTIVITY, V_PALETTE };
 	/* The Pi 5 only: its firmware ignores hdmi_mode (from BMA800XL). */
 	static const char *const resolutions[] = {"auto", "1920x1080", "1280x720", NULL};
 	static const char *const resolution_names[] = {"Auto", "1920x1080", "1280x720", NULL};
+	const char *const *modes = bmapple3_video_modes();
 	int sel = 0;
 	for (;;) {
 		const char *res = host_option("resolution", "auto");
 		int res_index = 0, n_items, k;
-		char size_text[8];
+		char size_text[8], mode_text[40];
 		snprintf(size_text, sizeof size_text, "%d%%", screen_size());
 		for (k = 0; resolutions[k] != NULL; k++)
 			if (strcmp(res, resolutions[k]) == 0)
 				res_index = k;
 		struct osd_item items[] = {
 			{"Screen Size", size_text, OSD_ITEM_SUBMENU, V_SIZE},
-			{"Resolution", resolution_names[res_index], OSD_ITEM_SUBMENU, V_RESOLUTION},
+			{"Mode", mode_text, OSD_ITEM_SUBMENU, V_RESOLUTION},
 			{"CRT Effect (reboot)", NULL, check(setting_on("crt_shader", FALSE)), V_SHADER},
 			{"CRT Curvature (reboot)", NULL, check(setting_on("crt_curvature", FALSE)), V_CURVATURE},
 			{"Smooth Scaling (reboot)", NULL, check(setting_on("smooth", FALSE)), V_SMOOTH},
@@ -457,8 +483,15 @@ static void video_menu(void)
 		items[3] = (struct osd_item){"F11 or Alt+Enter: full screen.", NULL, OSD_ITEM_LABEL, -1};
 		n_items = 4;
 #endif
-		if (!host_display_resolution_choice() && n_items > 4) {
-			/* Resolution is only for the Pi 5 (with video_driver=kms). */
+		if (modes != NULL) {
+			int mode = bmapple3_video_mode();
+			snprintf(mode_text, sizeof mode_text, "%s%s", mode >= 0 ? modes[mode] : "Other",
+			         bmapple3_video_mode_waits() ? " (reboot)" : "");
+		} else {
+			snprintf(mode_text, sizeof mode_text, "%s", resolution_names[res_index]);
+		}
+		if (modes == NULL && !(host_display_caps() & HOST_DISPLAY_SIZE) && n_items > 4) {
+			/* The Pi 5 without video_driver=kms: it can't be chosen. */
 			for (k = 1; k < n_items - 1; k++)
 				items[k] = items[k + 1];
 			n_items--;
@@ -483,7 +516,12 @@ static void video_menu(void)
 			bmapple3_set_disk_activity(!bmapple3_disk_activity());
 			break;
 		case V_RESOLUTION:
-			i = osd_choose("Resolution", resolution_names, res_index);
+			if (modes != NULL) {
+				if (video_mode_menu())
+					return;
+				break;
+			}
+			i = osd_choose("Video Mode", resolution_names, res_index);
 			if (i >= 0 && i != res_index) {
 				save_setting("resolution", resolutions[i]);
 				bmapple3_display_mode_changed();
@@ -555,7 +593,12 @@ static void sound_menu(void)
 
 /* ---- Network --------------------------------------------------------------- */
 
-static char wifi_ssid[33], wifi_psk[64], wifi_country[3];
+/* The Wi-Fi network: its name, and its password (8 to 63 characters,
+   written in quotes) or a key worked out from it (64 hex digits, written
+   as they are: wifi_psk_raw), as wpa_supplicant.conf has them. From
+   BMCoco and BMApple2. */
+static char wifi_ssid[33], wifi_psk[65], wifi_country[3];
+static int wifi_psk_raw;
 
 static void wpa_path(char *path, size_t size)
 {
@@ -564,18 +607,31 @@ static void wpa_path(char *path, size_t size)
 	snprintf(path, size, "%s%s%s", root, len > 0 && root[len - 1] == '/' ? "" : "/", WPA_CONFIG);
 }
 
-static void copy_quoted(char *dst, size_t size, const char *src)
+/* A value from wpa_supplicant.conf: in quotes up to the last one on the
+   line, as wpa_supplicant reads it (so a password may have a " in it), or
+   up to the end of the line. Returns whether it was in quotes. */
+static int copy_quoted(char *dst, size_t size, const char *src)
 {
-	const char *end;
-	if (*src == '"')
+	const char *end = src + strcspn(src, "\r\n");
+	int quoted = FALSE;
+	if (*src == '"') {
+		const char *last;
 		src++;
-	end = strchr(src, '"');
-	if (end == NULL)
-		end = src + strcspn(src, "\r\n");
+		for (last = end; last > src && last[-1] != '"'; last--)
+			;
+		if (last > src) {
+			end = last - 1;
+			quoted = TRUE;
+		}
+	} else {
+		while (end > src && (end[-1] == ' ' || end[-1] == '\t'))
+			end--;
+	}
 	if ((size_t) (end - src) >= size)
 		end = src + size - 1;
 	memcpy(dst, src, end - src);
 	dst[end - src] = '\0';
+	return quoted;
 }
 
 static void read_wifi_config(void)
@@ -583,6 +639,7 @@ static void read_wifi_config(void)
 	char path[256], line[160];
 	FILE *f;
 	wifi_ssid[0] = wifi_psk[0] = '\0';
+	wifi_psk_raw = FALSE;
 	strcpy(wifi_country, "US");
 	wpa_path(path, sizeof(path));
 	f = fopen(path, "r");
@@ -595,7 +652,7 @@ static void read_wifi_config(void)
 		else if (strncmp(p, "ssid=", 5) == 0 && wifi_ssid[0] == '\0')
 			copy_quoted(wifi_ssid, sizeof(wifi_ssid), p + 5);
 		else if (strncmp(p, "psk=", 4) == 0 && wifi_psk[0] == '\0')
-			copy_quoted(wifi_psk, sizeof(wifi_psk), p + 4);
+			wifi_psk_raw = !copy_quoted(wifi_psk, sizeof(wifi_psk), p + 4);
 	}
 	fclose(f);
 }
@@ -609,7 +666,9 @@ static int write_wifi_config(void)
 	if (f == NULL)
 		return FALSE;
 	fprintf(f, "country=%s\n\nnetwork={\n\tssid=\"%s\"\n", wifi_country, wifi_ssid);
-	if (wifi_psk[0] != '\0')
+	if (wifi_psk[0] != '\0' && wifi_psk_raw)
+		fprintf(f, "\tpsk=%s\n\tkey_mgmt=WPA-PSK\n", wifi_psk);
+	else if (wifi_psk[0] != '\0')
 		fprintf(f, "\tpsk=\"%s\"\n\tkey_mgmt=WPA-PSK\n", wifi_psk);
 	else
 		fprintf(f, "\tkey_mgmt=NONE\n");
@@ -623,6 +682,8 @@ static void edit_wifi(const char *title, char *value, size_t size, int secret)
 	snprintf(text, sizeof(text), "%s", value);
 	if (osd_edit(title, text, size < sizeof(text) ? size : sizeof(text), secret)) {
 		snprintf(value, size, "%s", text);
+		if (value == wifi_psk)
+			wifi_psk_raw = FALSE;     /* typed: a password */
 		if (write_wifi_config())
 			reboot_needed = TRUE;
 		else
@@ -665,8 +726,10 @@ static int scan_wifi(void)
 	chosen = osd_menu("Choose a Wi-Fi Network", items, n, &sel);
 	if (chosen < 0)
 		return 0;
-	if (!aps[chosen].secure || strcmp(wifi_ssid, aps[chosen].ssid) != 0)
+	if (!aps[chosen].secure || strcmp(wifi_ssid, aps[chosen].ssid) != 0) {
 		wifi_psk[0] = '\0';
+		wifi_psk_raw = FALSE;
+	}
 	snprintf(wifi_ssid, sizeof(wifi_ssid), "%s", aps[chosen].ssid);
 	if (!write_wifi_config()) {
 		osd_message("Cannot write " WPA_CONFIG, TRUE);
@@ -677,9 +740,51 @@ static int scan_wifi(void)
 	return aps[chosen].secure && wifi_psk[0] == '\0' ? 2 : 1;
 }
 
+/* The network clock's line in the Network menu (from BMA800XL). */
+static char clock_text[40];
+static double next_clock_check;
+
+static int clock_changed(void)
+{
+	char text[sizeof clock_text];
+	enum host_clock_state state;
+	unsigned retry;
+	int minute;
+	if (host_time() < next_clock_check)
+		return FALSE;
+	next_clock_check = host_time() + 0.5;
+	state = host_clock_status(&minute, &retry);
+	if (minute >= 0)
+		snprintf(text, sizeof text, "%02d:%02d%s", minute / 60, minute % 60,
+		         state == HOST_CLOCK_SYNCING ? " (syncing...)" : "");
+	else if (state == HOST_CLOCK_SYNCING)
+		strcpy(text, "Syncing...");
+	else if (state == HOST_CLOCK_IDLE && retry > 0)
+		snprintf(text, sizeof text, "Not set (retry in %u min)", (retry + 59) / 60);
+	else
+		strcpy(text, "Not set");
+	if (strcmp(text, clock_text) == 0)
+		return FALSE;
+	strcpy(clock_text, text);
+	return TRUE;
+}
+
+static void sync_clock(void)
+{
+	unsigned retry;
+	int minute;
+	switch (host_clock_status(&minute, &retry)) {
+	case HOST_CLOCK_IDLE: host_clock_sync(); break;
+	case HOST_CLOCK_OFF: osd_message("Networking is off.", TRUE); break;
+	case HOST_CLOCK_WAITING: osd_message("Waiting for the network.", TRUE); break;
+	case HOST_CLOCK_SYNCING: break;   /* the menu says so */
+	}
+}
+
 static void network_menu(void)
 {
-	enum { N_DEVICE, N_SCAN, N_SSID, N_PASSWORD, N_COUNTRY, N_WEBUI, N_PIN, N_TIMEZONE, N_REBOOT };
+	enum { N_DEVICE, N_SCAN, N_SSID, N_PASSWORD, N_COUNTRY, N_WEBUI, N_PIN, N_TIMEZONE,
+	       N_SYNC, N_REBOOT };
 	static const char *const devices[] = {"off", "ethernet", "wifi", NULL};
 	static const char *const device_names[] = {"Off", "Ethernet", "Wi-Fi", NULL};
 	int sel = 2;
@@ -709,11 +814,16 @@ static void network_menu(void)
 				{"Web UI", NULL, check(setting_on("webui", TRUE)), N_WEBUI},
 				{"Web UI PIN", pin[0] ? pin : "(none)", OSD_ITEM_SUBMENU, N_PIN},
 				{"Time Zone", tz, OSD_ITEM_SUBMENU, N_TIMEZONE},
+				{"Sync Time Now", clock_text, 0, N_SYNC},
 				{"", NULL, OSD_ITEM_LABEL, -1},
 				{"Changes apply after a reboot.", NULL, OSD_ITEM_LABEL, -1},
 				{"Reboot Now", NULL, 0, N_REBOOT},
 			};
+			next_clock_check = 0.0;
+			clock_changed();
+			osd_menu_watch(clock_changed);
 			chosen = osd_menu("Network", items, sizeof(items) / sizeof(items[0]), &sel);
+			osd_menu_watch(NULL);
 		}
 		switch (chosen) {
 		case N_DEVICE:
@@ -773,6 +883,9 @@ static void network_menu(void)
 			}
 			break;
 		}
+		case N_SYNC:
+			sync_clock();
+			break;
 		case N_REBOOT:
 			power(0);
 			return;
@@ -878,11 +991,106 @@ static void offer_reboot(void)
 		power(0);
 }
 
+/* ---- Profiles -------------------------------------------------------------- */
+
+/* Chooses a profile: with OTHERS, not Main nor the one running (those can't
+   be deleted). Returns FALSE for none. */
+static int choose_profile(const char *title, int others, struct bmapple3_profile *chosen)
+{
+	static struct bmapple3_profile list[PROFILES_MAX];
+	struct osd_item items[PROFILES_MAX];
+	const char *running = bmapple3_profile_running()->id;
+	int n_all = bmapple3_profiles_list(list), n = 0, sel = 0, i;
+	for (i = 0; i < n_all; i++) {
+		int is_running = strcmp(list[i].id, running) == 0;
+		if (others && (is_running || strcmp(list[i].id, PROFILE_MAIN) == 0))
+			continue;
+		if (is_running)
+			sel = n;
+		items[n++] = (struct osd_item) {list[i].name, is_running ? "running" : NULL, 0, i};
+	}
+	i = osd_menu(title, items, n, &sel);
+	if (i < 0)
+		return FALSE;
+	*chosen = list[i];
+	return TRUE;
+}
+
+static void profiles_menu(void)
+{
+	enum { P_SWITCH, P_NEW, P_RENAME, P_DELETE };
+	int sel = 0;
+	for (;;) {
+		static struct bmapple3_profile list[PROFILES_MAX];
+		const struct bmapple3_profile *running = bmapple3_profile_running();
+		int is_main = strcmp(running->id, PROFILE_MAIN) == 0;
+		int can_delete = bmapple3_profiles_list(list) > (is_main ? 1 : 2);
+		struct osd_item items[] = {
+			{"Switch to (reboot)", running->name, OSD_ITEM_SUBMENU, P_SWITCH},
+			{"New from the Settings Now", NULL, OSD_ITEM_SUBMENU, P_NEW},
+			{"Rename This Profile", NULL, is_main ? OSD_ITEM_LABEL : OSD_ITEM_SUBMENU, P_RENAME},
+			{"Delete a Profile", NULL, can_delete ? OSD_ITEM_SUBMENU : OSD_ITEM_LABEL, P_DELETE},
+			{"", NULL, OSD_ITEM_LABEL, -1},
+			{"Each is an Apple III with its own", NULL, OSD_ITEM_LABEL, -1},
+			{"memory, cards, boot ROM, disks, serial", NULL, OSD_ITEM_LABEL, -1},
+			{"port, joystick and monitor. The rest", NULL, OSD_ITEM_LABEL, -1},
+			{"(video, sound, network) and the saved", NULL, OSD_ITEM_LABEL, -1},
+			{"states are the same in all.", NULL, OSD_ITEM_LABEL, -1},
+		};
+		struct bmapple3_profile p;
+		char name[PROFILE_NAME_MAX + 1], text[160], why[120];
+		int ok = TRUE;
+		switch (osd_menu("Profiles", items, sizeof items / sizeof items[0], &sel)) {
+		case P_SWITCH:
+			if (!choose_profile("Switch to", FALSE, &p) || strcmp(p.id, running->id) == 0)
+				break;
+			snprintf(text, sizeof text, "Reboot as %s? What the Apple III has in memory is lost: "
+			         "save your work first.", p.name);
+			if (!osd_confirm("Switch Profile", text))
+				break;
+			ok = bmapple3_profile_switch(p.id, why, sizeof why);
+			if (ok) {
+				power(0);
+				return;
+			}
+			break;
+		case P_NEW:
+			name[0] = '\0';
+			if (osd_edit("Name of the New Profile", name, sizeof name, FALSE) && name[0]) {
+				ok = bmapple3_profile_create(name, why, sizeof why);
+				if (ok) {
+					snprintf(text, sizeof text, "The Apple III now runs as %s.", name);
+					osd_message(text, TRUE);
+				}
+			}
+			break;
+		case P_RENAME:
+			snprintf(name, sizeof name, "%s", running->name);
+			if (osd_edit("Profile Name", name, sizeof name, FALSE) && name[0])
+				ok = bmapple3_profile_rename(running->id, name, why, sizeof why);
+			break;
+		case P_DELETE:
+			if (!choose_profile("Delete a Profile", TRUE, &p))
+				break;
+			snprintf(text, sizeof text, "Delete %s? Its disk images are kept.", p.name);
+			if (osd_confirm("Delete Profile", text))
+				ok = bmapple3_profile_delete(p.id, why, sizeof why);
+			break;
+		default:
+			return;
+		}
+		if (!ok)
+			osd_message(why, TRUE);
+		if (osd_closing())
+			return;
+	}
+}
+
 /* ---- Main menu ---------------------------------------------------------------- */
 
 void bmapple3_menu(void)
 {
-	enum { M_DISKS, M_RESET, M_POWER_CYCLE, M_SAVE, M_LOAD, M_MACHINE, M_JOYSTICK, M_VIDEO,
+	enum { M_DISKS, M_RESET, M_POWER_CYCLE, M_SAVE, M_LOAD, M_MACHINE, M_PROFILES, M_JOYSTICK, M_VIDEO,
 	       M_SOUND, M_NETWORK, M_ABOUT, M_REBOOT, M_OFF };
 	static int sel = 0;
 	char title[48], speed[48];
@@ -899,6 +1107,7 @@ void bmapple3_menu(void)
 			{"Load State", NULL, OSD_ITEM_SUBMENU, M_LOAD},
 			{"", NULL, OSD_ITEM_LABEL, -1},
 			{"Machine", bmapple3_machine_text(), OSD_ITEM_SUBMENU, M_MACHINE},
+			{"Profiles", bmapple3_profile_running()->name, OSD_ITEM_SUBMENU, M_PROFILES},
 			{"Joystick", NULL, OSD_ITEM_SUBMENU, M_JOYSTICK},
 			{"Video", NULL, OSD_ITEM_SUBMENU, M_VIDEO},
 			{"Sound", NULL, OSD_ITEM_SUBMENU, M_SOUND},
@@ -907,7 +1116,6 @@ void bmapple3_menu(void)
 			{"", NULL, OSD_ITEM_LABEL, -1},
 			{"Reboot", NULL, 0, M_REBOOT},
 			{"Shut Down", NULL, 0, M_OFF},
-			{"", NULL, OSD_ITEM_LABEL, -1},
 			{speed, NULL, OSD_ITEM_LABEL, -1},
 		};
 		int n_items = sizeof(items) / sizeof(items[0]);
@@ -916,11 +1124,11 @@ void bmapple3_menu(void)
 		/* no Network (the computer's own), and Quit for Reboot and Shut Down */
 		{
 			int k;
-			for (k = 10; k < n_items - 1; k++)
+			for (k = 11; k < n_items - 1; k++)
 				items[k] = items[k + 1];
 			n_items--;
-			items[12] = (struct osd_item){"Quit", NULL, 0, M_OFF};
-			for (k = 13; k < n_items - 1; k++)
+			items[13] = (struct osd_item){"Quit", NULL, 0, M_OFF};
+			for (k = 14; k < n_items - 1; k++)
 				items[k] = items[k + 1];
 			n_items--;
 		}
@@ -935,6 +1143,7 @@ void bmapple3_menu(void)
 		case M_SAVE: states_menu(FALSE); leave = TRUE; break;
 		case M_LOAD: leave = states_menu(TRUE); break;
 		case M_MACHINE: leave = machine_menu(); break;
+		case M_PROFILES: profiles_menu(); break;
 		case M_JOYSTICK: joystick_menu(); break;
 		case M_VIDEO: video_menu(); break;
 		case M_SOUND: sound_menu(); break;

@@ -29,6 +29,11 @@ static instead of local, as a Circle core has a 128K stack; and in
 returns true when it worked, which was taken for a failure, so every save
 was retried), its buffer is freed, and an image with tracks that don't
 decode is left as it was instead of being written with zeroed sectors.
+Saving checks that everything was written (`write_disk_image_po_do()`, from
+GSSquared 5cfc3f93, and `Woz::save()`'s `fclose()`); on a full card the
+changes counted as saved. A 140K image is written in one write, not 35, and
+`Woz::save()` writes a new file which then takes the old one's place, so a
+power cut or a full card doesn't lose the disk.
 
 The Disk III code in `src/apple3/a3disk.cpp` is adapted from GSSquared's
 `devices/floppy/Floppy_woz.cpp`, `Floppy525_woz.cpp` and

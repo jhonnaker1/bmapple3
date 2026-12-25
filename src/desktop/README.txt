@@ -13,9 +13,12 @@ BMApple3's "SD card":
   disks/      floppy disk images (.dsk, .po, .woz, .nib)
   harddisks/  hard disk images for the CFFA card
   states/     saved states
+  profiles/   your profiles (F12, Profiles)
+  screencaptures/  screen captures (Shift+F12)
   bmapple3.cfg  settings
 
-F12 opens the menu (disks, cards, saved states, joystick, video, sound).
+F12 opens the menu (disks, cards, saved states, profiles, joystick,
+video, sound). Shift+F12 saves a screen capture.
 Drop a disk image on the window to start the Apple III from it.
 F11 (or Alt+Enter, Cmd+Enter on a Mac) switches to full screen.
 
@@ -32,4 +35,4 @@ file's Properties) and run it. It needs glibc 2.35 or newer (Ubuntu
 
 BMApple3 is free software under the GNU General Public License version 3
 (LICENSE). It includes MAME's Apple /// driver (BSD 3-Clause), GSSquared
-(GPL 3), superzazu's Z80 (MIT), SDL 3 (zlib) and miniz (MIT).
+(GPL 3), superzazu's Z80 (MIT), SDL 3 (zlib), zlib and miniz (MIT).
